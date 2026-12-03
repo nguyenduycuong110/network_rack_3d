@@ -1,0 +1,2271 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô Phỏng Hạ Tầng Mạng 3D 42U - Chuẩn Nhà Máy Linh Kiện Điện Tử (SMT / Cleanroom)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #020617;
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        .glass-panel {
+            background: rgba(7, 13, 28, 0.91);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+        }
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.45);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.45);
+            border-radius: 3px;
+        }
+        .cable-btn.active {
+            background: rgba(14, 165, 233, 0.25);
+            border-color: rgba(56, 189, 248, 0.85);
+            box-shadow: 0 0 14px rgba(14, 165, 233, 0.28);
+        }
+        .view-btn.active {
+            background: rgba(16, 185, 129, 0.26);
+            border-color: rgba(52, 211, 153, 0.85);
+            color: #ecfdf5;
+        }
+        .modal-backdrop {
+            background: rgba(2, 6, 23, 0.88);
+            backdrop-filter: blur(8px);
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- Canvas 3D toàn màn hình -->
+    <div id="canvas-container"></div>
+
+    <!-- Thanh công cụ trên cùng siêu gọn (1 hàng duy nhất tại top-2.5) -->
+    <div class="fixed top-2.5 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+            <button id="toggle-left-panel" class="glass-panel hover:bg-slate-800/90 text-sky-300 border border-sky-400/40 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer">
+                <span>☰</span>
+                <span id="toggle-left-text">Bảng ĐK</span>
+            </button>
+            <div class="hidden xl:flex items-center gap-2 glass-panel px-3 py-1.5 rounded-lg text-[11px] text-slate-300 border border-slate-700/70">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="font-bold text-white">NHÀ MÁY ĐIỆN TỬ SMT</span>
+                <span class="text-slate-600">|</span>
+                <span class="text-sky-300">Viettel • VNPT • FPT • AMP 1U • 315 RJ45 • 400 Endpoints</span>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-1.5 pointer-events-auto">
+            <button id="open-terminal-btn" class="bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white font-semibold text-[11px] px-2.5 py-1.5 rounded-lg shadow-md border border-sky-300/40 flex items-center gap-1.5 transition cursor-pointer">
+                <span>💻</span>
+                <span>Terminal Console / SSH</span>
+            </button>
+            <button id="open-flow-btn" class="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-[11px] px-2.5 py-1.5 rounded-lg shadow-md border border-emerald-300/40 flex items-center gap-1.5 transition cursor-pointer">
+                <span>🧭</span>
+                <span>Luồng Đi & Chuẩn SMT</span>
+            </button>
+            <button id="open-guide-btn" class="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-[11px] px-2.5 py-1.5 rounded-lg shadow-md border border-indigo-300/40 flex items-center gap-1.5 transition cursor-pointer">
+                <span>📡</span>
+                <span>Setup WiFi 6 & Cáp</span>
+            </button>
+            <button id="export-word-btn" class="bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-semibold text-[11px] px-2.5 py-1.5 rounded-lg shadow-md border border-cyan-300/40 flex items-center gap-1.5 transition cursor-pointer">
+                <span>📄</span>
+                <span>Xuất File Word (.doc)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Tooltip 3D khi di chuột -->
+    <div id="hover-tooltip" class="fixed pointer-events-none z-30 hidden px-3 py-2 rounded-lg glass-panel border border-sky-400/60 text-xs shadow-2xl transition-opacity duration-75 max-w-sm">
+        <div id="tooltip-title" class="font-bold text-sky-300"></div>
+        <div id="tooltip-sub" class="text-slate-300 text-[11px] mt-0.5 leading-snug"></div>
+    </div>
+
+    <!-- Bảng điều khiển bên trái (đặt tại top-14, có thanh cuộn mượt) -->
+    <div id="left-control-panel" class="fixed top-14 left-3 z-10 w-[345px] max-h-[calc(100vh-4rem)] overflow-y-auto glass-panel rounded-xl p-3 flex flex-col gap-2.5 transition-all duration-200">
+        <div class="border-b border-slate-700/70 pb-2">
+            <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">Chuẩn TIA-568 & AMP 1U</span>
+                <span class="text-[10px] text-slate-400 font-mono">3 ISP • 400 Endpoints</span>
+            </div>
+            <h1 class="text-[13px] font-bold text-white tracking-tight mt-1">HẠ TẦNG MẠNG NHÀ MÁY ĐIỆN TỬ 3D</h1>
+        </div>
+
+        <!-- Phần 1: Bộ lọc 8 tuyến dây cáp theo màu chuẩn thực tế -->
+        <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">1. Lọc 8 Tuyến Dây Cáp (Màu Chuẩn Thực Tế)</div>
+            <div class="grid grid-cols-1 gap-1" id="cable-filters">
+                <button data-cable="all" class="cable-btn active flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] font-medium hover:border-sky-400/60 transition cursor-pointer">
+                    <span>Tất cả 8 tuyến cáp toàn nhà máy</span>
+                    <span class="text-[9px] text-sky-400 font-mono font-bold">FULL 3D</span>
+                </button>
+                <button data-cable="isp_ftth" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-yellow-300/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#ffd600]"></span>1. Quang OS2: Viettel, VNPT, FPT → Modem</span>
+                    <span class="text-[9px] text-yellow-300 font-mono">Vàng OS2</span>
+                </button>
+                <button data-cable="wan_ha" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-emerald-400/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#00c853]"></span>2. WAN Cat6A → MikroTik → 2x FW HA</span>
+                    <span class="text-[9px] text-emerald-400 font-mono">Xanh/Cam</span>
+                </button>
+                <button data-cable="om3_10g" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-cyan-300/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#00e5ff]"></span>3. Quang OM3 10G • 2x Dell • Ring ERPS</span>
+                    <span class="text-[9px] text-cyan-300 font-mono">Aqua OM3</span>
+                </button>
+                <button data-cable="lan_wifi" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-blue-400/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#3b82f6]"></span>4. 100 PC (Xanh) & 15 WiFi 6 AP (Trắng)</span>
+                    <span class="text-[9px] text-blue-400 font-mono">115 RJ45</span>
+                </button>
+                <button data-cable="poe_cam" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-yellow-400/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#facc15]"></span>5. 200 RJ45 Camera IP & 2x NVR 128CH</span>
+                    <span class="text-[9px] text-yellow-400 font-mono">200 Cam</span>
+                </button>
+                <button data-cable="smt_lszh" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-purple-400/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#a855f7]"></span>6. Cáp LSZH Cat6A S/FTP (SMT/ESD/MSD)</span>
+                    <span class="text-[9px] text-purple-300 font-mono">VLAN 60</span>
+                </button>
+                <button data-cable="console_oob" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-sky-300/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></span>7. Console Rollover & SSH OOB (15U)</span>
+                    <span class="text-[9px] text-sky-300 font-mono">VLAN 10</span>
+                </button>
+                <button data-cable="power_ab" class="cable-btn flex items-center justify-between px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-900/60 text-[11px] hover:border-rose-400/60 transition cursor-pointer">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-[#ef4444]"></span>8. Nguồn Kép Mặt Sau: A (Đen) / B (Đỏ)</span>
+                    <span class="text-[9px] text-rose-400 font-mono">PSU A/B</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Phần 2: Các nút chuyển góc nhìn Camera mượt mà -->
+        <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">2. Góc Nhìn Camera 3D</div>
+            <div class="grid grid-cols-2 gap-1">
+                <button data-view="overview" class="view-btn active px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">🌐 Toàn cảnh Nhà máy</button>
+                <button data-view="isp3" class="view-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">📡 3 ISP Viettel/VNPT/FPT</button>
+                <button data-view="rack1" class="view-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">🖥️ Tủ #1 (Core/FW HA/Dell)</button>
+                <button data-view="rj45_rack1" class="view-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">🔌 Cận cảnh 115 RJ45 Tủ #1</button>
+                <button data-view="rack2" class="view-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">📹 Tủ #2 (200 Cam RJ45)</button>
+                <button data-view="admin_desk" class="view-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">💻 Máy Kỹ Sư Console/SSH</button>
+                <button data-view="factory" class="view-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">🔬 Cleanroom SMT & MSD</button>
+                <button data-view="office" class="view-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">🏢 Khu Văn Phòng</button>
+                <button data-view="rear" class="view-btn col-span-2 px-2 py-1 rounded-lg border border-slate-700 bg-slate-900/70 text-[10px] hover:border-sky-400 transition cursor-pointer">⚡ Mặt sau Nguồn Kép A (Đen UPS #1) / B (Đỏ UPS #2)</button>
+            </div>
+        </div>
+
+        <!-- Phần 3: Tùy chọn hiển thị -->
+        <div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">3. Tùy Chọn Hiển Thị</div>
+            <div class="grid grid-cols-2 gap-1.5">
+                <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer bg-slate-900/60 px-2 py-1 rounded-lg border border-slate-800">
+                    <input type="checkbox" id="toggle-door" checked class="accent-sky-400">
+                    <span>Mở cửa kính Rack</span>
+                </label>
+                <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer bg-slate-900/60 px-2 py-1 rounded-lg border border-slate-800">
+                    <input type="checkbox" id="toggle-xray" class="accent-sky-400">
+                    <span>Chế độ X-Ray khung</span>
+                </label>
+                <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer bg-slate-900/60 px-2 py-1 rounded-lg border border-slate-800">
+                    <input type="checkbox" id="toggle-packets" checked class="accent-sky-400">
+                    <span>Luồng gói tin động</span>
+                </label>
+                <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer bg-slate-900/60 px-2 py-1 rounded-lg border border-slate-800">
+                    <input type="checkbox" id="toggle-labels" checked class="accent-sky-400">
+                    <span>Nhãn tên thiết bị</span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bảng chi tiết bên phải khi click vào thiết bị hoặc dây cáp -->
+    <div id="inspector-panel" class="fixed top-14 right-3 z-20 w-[340px] max-h-[calc(100vh-4rem)] overflow-y-auto glass-panel rounded-xl p-3.5 hidden transition-all">
+        <div class="flex items-start justify-between border-b border-slate-700/70 pb-2">
+            <div>
+                <span id="insp-badge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">THIẾT BỊ</span>
+                <h2 id="insp-title" class="text-sm font-bold text-white mt-1.5 leading-snug">Tên thiết bị</h2>
+                <p id="insp-sub" class="text-[11px] text-slate-400 mt-0.5"></p>
+            </div>
+            <button id="close-inspector" class="text-slate-400 hover:text-white text-lg leading-none px-1.5 cursor-pointer">&times;</button>
+        </div>
+        <div class="mt-2.5 space-y-2 text-xs">
+            <div class="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Chức năng & Lý do Kỹ thuật</div>
+                <p id="insp-role" class="text-slate-200 leading-relaxed text-[11px]"></p>
+            </div>
+            <div class="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800 space-y-1.5">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Sơ đồ Đấu Nối Cổng & Chuẩn Cáp</div>
+                <div class="flex items-start gap-2 text-[11px]">
+                    <span class="text-emerald-400 font-bold shrink-0">⬅ IN:</span>
+                    <span id="insp-in" class="text-slate-200"></span>
+                </div>
+                <div class="flex items-start gap-2 text-[11px]">
+                    <span class="text-amber-400 font-bold shrink-0">➡ OUT:</span>
+                    <span id="insp-out" class="text-slate-200"></span>
+                </div>
+                <div class="flex items-start gap-2 text-[11px]">
+                    <span class="text-rose-400 font-bold shrink-0">⚡ CHUẨN / VLAN:</span>
+                    <span id="insp-pwr" class="text-slate-200"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 1: Luồng Đi & Chuẩn SMT -->
+    <div id="flow-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-5xl w-full max-h-[90vh] overflow-y-auto p-6 border border-emerald-400/40 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3.5 sticky top-0 bg-[#070d1c]/95 z-10">
+                <div>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-emerald-400">Kiến Trúc Mạng Nhà Máy Linh Kiện Điện Tử</span>
+                    <h2 class="text-lg font-bold text-white mt-0.5">Luồng Đi Từ 3 Nhà Mạng Đến Đầu Cuối & 4 Tiêu Chuẩn SMT / Cleanroom</h2>
+                </div>
+                <button id="close-flow-btn" class="text-slate-400 hover:text-white text-2xl font-bold px-2 cursor-pointer">&times;</button>
+            </div>
+
+            <div class="mt-4 space-y-5 text-xs text-slate-200 leading-relaxed">
+                <div class="bg-gradient-to-r from-emerald-950/80 to-sky-950/70 p-4 rounded-xl border border-emerald-400/40">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <h3 class="text-sm font-bold text-emerald-300">✅ 4 Điểm Đặc Thù Bắt Buộc Cho Nhà Máy Linh Kiện Điện Tử (SMT / Cleanroom)</h3>
+                        <span class="text-[11px] font-bold bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full border border-emerald-400/40">Đạt chuẩn 100%</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
+                        <div class="bg-slate-950/70 p-3 rounded-lg border border-emerald-500/30">
+                            <div class="font-bold text-emerald-300 mb-1">1. Tách riêng VLAN 60 (OT/MES Dây chuyền SMT & ESD Turnstile)</div>
+                            <p class="text-slate-300">Máy gắn chip SMT Pick & Place, lò hàn Reflow, máy kiểm tra quang học AOI/SPI và cổng kiểm tra tĩnh điện ESD Turnstile nằm trên <b>VLAN 60</b> cô lập hoàn toàn khỏi Internet để chặn tuyệt đối mã độc.</p>
+                        </div>
+                        <div class="bg-slate-950/70 p-3 rounded-lg border border-purple-500/30">
+                            <div class="font-bold text-purple-300 mb-1">2. Cáp chống cháy không khói độc LSZH chuẩn Cat6A S/FTP</div>
+                            <p class="text-slate-300">Vỏ cáp <b>LSZH</b> chống cháy không sinh khí độc halogen ăn mòn bo mạch phòng sạch; lõi bọc bạc từng cặp dây <b>S/FTP</b> triệt tiêu nhiễu điện từ từ lò hàn Reflow.</p>
+                        </div>
+                        <div class="bg-slate-950/70 p-3 rounded-lg border border-cyan-500/30">
+                            <div class="font-bold text-cyan-300 mb-1">3. Dự phòng vòng Ring quang ERPS & Firewall HA Active-Passive</div>
+                            <p class="text-slate-300">Cụm <b>2 Firewall FortiGate HA</b> (chuyển mạch <b>&lt;1s</b>) kết hợp <b>2 tuyến quang bọc thép Armored OM3</b> đi theo 2 đường vật lý độc lập tới Tủ IDF IP65 xưởng (tự phục hồi vòng Ring <b>&lt;50ms</b>).</p>
+                        </div>
+                        <div class="bg-slate-950/70 p-3 rounded-lg border border-amber-500/30">
+                            <div class="font-bold text-amber-300 mb-1">4. Cảm biến Giám sát Nhiệt độ, Độ ẩm & Tĩnh điện Kho MSD</div>
+                            <p class="text-slate-300">Kho linh kiện nhạy cảm ẩm (MSD) giám sát liên tục ngưỡng <b>30–60% RH</b> (hiện tại 45% RH / 24.5°C) và điện trở tĩnh điện ESD, gửi cảnh báo tự động về Server Dell #2.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="text-sm font-bold text-sky-300 mb-2">🧭 Tra Cứu Từng Chặng Đi Dây (Bấm để tự động xoay Camera tới vị trí)</h3>
+                    <div class="space-y-2">
+                        <div class="flow-jump cursor-pointer bg-slate-900/90 hover:bg-slate-800/90 p-3 rounded-xl border border-slate-700 hover:border-yellow-400 transition" data-cable="isp_ftth" data-view="isp3">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-yellow-300">Chặng 1: 3 Nhà mạng Viettel, VNPT, FPT (Quang OS2 Vàng) → 3 Modem Bridge Mode (42U, 41U, 40U)</span>
+                                <span class="text-[10px] bg-yellow-500/10 text-yellow-300 px-2 py-0.5 rounded border border-yellow-500/30">Xem trên 3D ↗</span>
+                            </div>
+                            <p class="text-[11px] text-slate-300 mt-1">3 tuyến quang FTTH Singlemode OS2 màu vàng chanh từ 3 trạm POP bên ngoài phòng Server đi trên thang cáp treo tường chui qua ống gen chống cháy vào 3 Modem/ONT cấu hình Bridge Mode.</p>
+                        </div>
+
+                        <div class="flow-jump cursor-pointer bg-slate-900/90 hover:bg-slate-800/90 p-3 rounded-xl border border-slate-700 hover:border-emerald-400 transition" data-cable="wan_ha" data-view="rack1">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-emerald-400">Chặng 2: 3 Modem → AMP 39U → MikroTik CCR2004 (38U) → AMP 37U → 2x Firewall HA (36U/35U)</span>
+                                <span class="text-[10px] bg-emerald-500/10 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/30">Xem trên 3D ↗</span>
+                            </div>
+                            <p class="text-[11px] text-slate-300 mt-1">3 sợi Cat6A xanh lá từ 3 Modem uốn qua thanh AMP 39U vào 3 cổng WAN MikroTik gộp băng thông; 2 sợi xanh dương đẩy xuống cụm 2 Firewall FortiGate HA nối dây đồng bộ HA Heartbeat cam (&lt;1s).</p>
+                        </div>
+
+                        <div class="flow-jump cursor-pointer bg-slate-900/90 hover:bg-slate-800/90 p-3 rounded-xl border border-slate-700 hover:border-cyan-400 transition" data-cable="om3_10g" data-view="rack1">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-cyan-300">Chặng 3: Firewall HA → Core Switch L3 10G (33U) → 2x Server Dell, Tủ Camera #2 & Ring ERPS Xưởng</span>
+                                <span class="text-[10px] bg-cyan-500/10 text-cyan-200 px-2 py-0.5 rounded border border-cyan-500/30">Xem trên 3D ↗</span>
+                            </div>
+                            <p class="text-[11px] text-slate-300 mt-1">Cáp quang OM3 10G màu xanh ngọc Aqua gắn module SFP+ đi gọn trong máng cáp dọc nối 20Gbps LACP tới 2 Server Dell R750, Tủ Camera #2 và vòng Ring ERPS ra Tủ IDF IP65 nhà xưởng.</p>
+                        </div>
+
+                        <div class="flow-jump cursor-pointer bg-slate-900/90 hover:bg-slate-800/90 p-3 rounded-xl border border-slate-700 hover:border-purple-400 transition" data-cable="smt_lszh" data-view="factory">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-purple-300">Chặng 4: Tủ IDF IP65 → Dây chuyền SMT, Lò hàn Reflow, AOI/SPI, Cổng ESD & Kho MSD (Cáp LSZH Tím)</span>
+                                <span class="text-[10px] bg-purple-500/10 text-purple-200 px-2 py-0.5 rounded border border-purple-500/30">Xem Cleanroom ↗</span>
+                            </div>
+                            <p class="text-[11px] text-slate-300 mt-1">Cáp chống cháy không khói độc LSZH Cat6A S/FTP màu tím chạy trong ống thép EMT trên VLAN 60 cô lập hoàn toàn Internet, chống nhiễu điện từ lò hàn Reflow.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 2: Setup WiFi 6 & Cáp -->
+    <div id="guide-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-4xl w-full max-h-[88vh] overflow-y-auto p-6 border border-sky-400/40 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3.5">
+                <div>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-sky-400">Quy Chuẩn Thi Công & Cấu Hình</span>
+                    <h2 class="text-lg font-bold text-white mt-0.5">Cấu Hình WiFi 6 Fast Roaming (802.11k/v/r), VLAN & Bảng Màu Cáp TIA-568</h2>
+                </div>
+                <button id="close-guide-btn" class="text-slate-400 hover:text-white text-2xl font-bold px-2 cursor-pointer">&times;</button>
+            </div>
+            <div class="mt-4 space-y-4 text-xs text-slate-200 leading-relaxed">
+                <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
+                    <h3 class="text-sm font-bold text-amber-300 mb-1.5">1. Cấu Hình WiFi 6 Fast Roaming (802.11k / 802.11v / 802.11r)</h3>
+                    <ul class="list-disc pl-5 space-y-1 text-slate-300">
+                        <li><b>Chuyển vùng &lt;50ms:</b> Kích hoạt đồng bộ <code>802.11k/v/r</code> cho 15 bộ phát WiFi 6 Enterprise (100 Laptop/Điện thoại văn phòng) và WiFi 6 IP67 nhà xưởng (máy quét mã vạch PDA & xe tự hành AGV).</li>
+                        <li><b>Quy hoạch kênh sóng:</b> Băng tần 2.4GHz dùng 3 kênh không chồng lấn <code>1 – 6 – 11</code> (20MHz); băng tần 5GHz trong nhà xưởng dùng độ rộng kênh <code>40MHz</code> và công suất <code>14–17 dBm</code> để tránh dội sóng đa đường trên khung thép.</li>
+                        <li><b>Phân tách VLAN:</b> <code>VLAN 10</code> (MGMT/Console/SSH), <code>VLAN 20</code> (200 Camera IP), <code>VLAN 30</code> (100 PC dây), <code>VLAN 40</code> (WiFi Văn phòng), <code>VLAN 50</code> (WiFi PDA Xưởng), <code>VLAN 60</code> (SMT/ESD/MSD cô lập Internet).</li>
+                    </ul>
+                </div>
+                <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
+                    <h3 class="text-sm font-bold text-purple-300 mb-1.5">2. Quy Chuẩn Thi Công Thanh AMP 1U & Bảng Màu Cáp TIA/EIA-568</h3>
+                    <ul class="list-disc pl-5 space-y-1 text-slate-300">
+                        <li><b>Thanh quản lý cáp ngang AMP 1U:</b> Toàn bộ 315 sợi Patch Cord RJ45 uốn vòng cung ngắn chui thẳng vào khe răng lược thanh AMP 1U; hai bó cáp trục dọc cố định bằng dây thít đen ép sát khung tủ.</li>
+                        <li><b>Chuẩn màu thực tế:</b> Quang FTTH OS2 <b>Vàng (#ffd600)</b> • WAN Cat6A <b>Xanh lá (#00c853)</b> • Trunk HA <b>Xanh dương (#2563eb)</b> &amp; HA Sync <b>Cam (#f97316)</b> • Quang OM3 10G <b>Xanh ngọc Aqua (#00e5ff)</b> • PC LAN <b>Xanh dương (#3b82f6)</b> • WiFi 6 AP <b>Trắng xám (#e2e8f0)</b> • Camera IP <b>Vàng (#facc15)</b> • Phòng sạch LSZH S/FTP <b>Tím (#a855f7)</b> • Console Rollover <b>Xanh da trời nhạt (#38bdf8)</b> • Nguồn A/B <b>Đen / Đỏ</b>.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal 3: Terminal Console / SSH -->
+    <div id="terminal-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="bg-[#050914] rounded-2xl max-w-3xl w-full border border-sky-400/50 shadow-2xl overflow-hidden flex flex-col">
+            <div class="bg-slate-900 px-4 py-2.5 border-b border-slate-700 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                    <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+                    <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                    <span class="ml-2 text-xs font-mono font-bold text-sky-300">NETADMIN-WORKSTATION • CONSOLE (9600-8-N-1) &amp; SSHv2 CLIENT</span>
+                </div>
+                <button id="close-terminal-btn" class="text-slate-400 hover:text-white text-xl font-bold px-2 cursor-pointer">&times;</button>
+            </div>
+            <div class="bg-slate-950 px-4 py-2 border-b border-slate-800 flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-slate-400 font-semibold">Thiết bị:</span>
+                <select id="term-device-select" class="bg-slate-900 text-sky-300 border border-slate-700 rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-sky-400">
+                    <option value="mikrotik">[SSH 10.10.10.1] MikroTik CCR2004 (3-WAN Viettel/VNPT/FPT - 38U)</option>
+                    <option value="fortigate">[SSH 10.10.10.2] FortiGate HA #1 Primary / #2 Secondary (36U/35U)</option>
+                    <option value="coresw">[SSH 10.10.10.4] Core Switch L3 10G (Tủ #1 - 33U)</option>
+                    <option value="accesssw">[SSH 10.10.10.11] Switch Access 48P &amp; WiFi 6 (Tủ #1 - 31U..25U)</option>
+                    <option value="dell">[iDRAC9 10.10.10.20] Server Dell PowerEdge R750 #1/#2 (21U/18U)</option>
+                </select>
+                <button id="term-btn-ha" class="bg-sky-600/30 hover:bg-sky-600/50 text-sky-200 border border-sky-500/40 px-2 py-1 rounded text-[11px] font-mono cursor-pointer">show ha</button>
+                <button id="term-btn-vlan" class="bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-200 border border-emerald-500/40 px-2 py-1 rounded text-[11px] font-mono cursor-pointer">show vlan</button>
+                <button id="term-btn-erps" class="bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-200 border border-cyan-500/40 px-2 py-1 rounded text-[11px] font-mono cursor-pointer">show erps</button>
+                <button id="term-btn-if" class="bg-amber-600/30 hover:bg-amber-600/50 text-amber-200 border border-amber-500/40 px-2 py-1 rounded text-[11px] font-mono cursor-pointer">show interface</button>
+            </div>
+            <div id="term-output" class="p-4 font-mono text-xs text-emerald-400 h-72 overflow-y-auto space-y-1 leading-relaxed bg-[#030712]">
+                <div class="text-slate-400"># Trạm Kỹ Sư Mạng (IP: 10.10.10.100/24 - VLAN 10 MGMT_SERVER)</div>
+                <div class="text-sky-300"># Đã nối cáp Console Rollover xanh nhạt vào Console Server (15U) &amp; SSHv2 vào Core Switch (33U).</div>
+                <div class="text-slate-400">Gõ lệnh: show vlan, show ha, show erps, show interface, help...</div>
+            </div>
+            <div class="bg-slate-900 px-3 py-2 border-t border-slate-800 flex items-center gap-2">
+                <span id="term-prompt" class="font-mono text-xs text-sky-400 font-bold">[netadmin@MikroTik-CCR2004] &gt;</span>
+                <input id="term-input" type="text" placeholder="Nhập lệnh CLI (VD: show vlan, show ha, show erps, show interface, help)..." class="flex-1 bg-slate-950 text-emerald-300 font-mono text-xs px-2.5 py-1.5 rounded border border-slate-700 focus:outline-none focus:border-sky-400">
+                <button id="term-send-btn" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-3 py-1.5 rounded cursor-pointer">Gửi lệnh</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.onload = function () {
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x030816);
+            scene.fog = new THREE.FogExp2(0x030816, 0.013);
+
+            const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.05, 160);
+            camera.position.set(0.0, 3.6, 8.9);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.target.set(0.0, 1.35, 0.0);
+            controls.minDistance = 0.35;
+            controls.maxDistance = 34;
+
+            // Ánh sáng
+            scene.add(new THREE.AmbientLight(0xdbeafe, 0.78));
+            const mainLight = new THREE.DirectionalLight(0xffffff, 1.05);
+            mainLight.position.set(6, 13, 9);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.set(2048, 2048);
+            scene.add(mainLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.48);
+            rimLight.position.set(-7, 6, -6);
+            scene.add(rimLight);
+
+            const frontFillLight = new THREE.PointLight(0xe0f2fe, 0.65, 15);
+            frontFillLight.position.set(0, 2.3, 3.4);
+            scene.add(frontFillLight);
+
+            // Sàn nhà & lưới
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(36, 22),
+                new THREE.MeshStandardMaterial({ color: 0x091122, roughness: 0.78, metalness: 0.18 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            const gridHelper = new THREE.GridHelper(36, 72, 0x1e3a5f, 0x0f1f3a);
+            gridHelper.position.y = 0.004;
+            scene.add(gridHelper);
+
+            const allLabels = [];
+            const interactables = [];
+            const glassDoors = [];
+            const rackFrameMeshes = [];
+
+            function createZoneBase(x, z, w, d, colorHex, labelText, subText) {
+                const pad = new THREE.Mesh(
+                    new THREE.BoxGeometry(w, 0.02, d),
+                    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.65, metalness: 0.25 })
+                );
+                pad.position.set(x, 0.01, z);
+                pad.receiveShadow = true;
+                scene.add(pad);
+
+                const canvas = document.createElement('canvas');
+                canvas.width = 768;
+                canvas.height = 140;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = 'rgba(6, 13, 28, 0.92)';
+                ctx.fillRect(0, 0, 768, 140);
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(4, 4, 760, 132);
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 30px Segoe UI, sans-serif';
+                ctx.fillText(labelText, 24, 58);
+                ctx.fillStyle = '#7dd3fc';
+                ctx.font = '21px Segoe UI, sans-serif';
+                ctx.fillText(subText, 24, 104);
+
+                const sign = new THREE.Mesh(
+                    new THREE.PlaneGeometry(Math.min(w * 0.9, 3.5), 0.56),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true })
+                );
+                sign.rotation.x = -Math.PI / 2;
+                sign.position.set(x, 0.024, z + d / 2 - 0.36);
+                scene.add(sign);
+                allLabels.push(sign);
+            }
+
+            createZoneBase(-5.6, 0.2, 4.8, 5.2, 0x0f2544, 'KHU VĂN PHÒNG (200 THIẾT BỊ)', '100 PC Dây • 15 WiFi 6 AP (100 Laptop/Phone) • Video Wall');
+            createZoneBase(0.0, -0.3, 5.2, 5.4, 0x162038, 'PHÒNG SERVER & 3 NHÀ MẠNG', 'Viettel • VNPT • FPT • 2 Tủ Rack 42U AMP • Máy Kỹ Sư');
+            createZoneBase(5.8, 0.2, 5.2, 5.2, 0x0d2b26, 'PHÒNG SẠCH ĐIỆN TỬ (SMT / CLEANROOM)', 'VLAN 60 • Cáp LSZH Cat6A S/FTP Tím • Vòng Ring ERPS');
+
+            // Thông số 2 Tủ Rack 42U
+            const RACK_W = 0.64;
+            const RACK_D = 0.94;
+            const U_HEIGHT = 0.0445;
+            const TOTAL_U = 42;
+            const RACK_INNER_H = TOTAL_U * U_HEIGHT;
+            const BASE_H = 0.09;
+            const TOP_H = 0.07;
+            const RACK_TOTAL_H = BASE_H + RACK_INNER_H + TOP_H;
+            const RACK1_X = -0.78;
+            const RACK2_X = 0.88;
+
+            function uToY(uBottom, uSpan = 1) {
+                return BASE_H + (uBottom - 1 + uSpan / 2) * U_HEIGHT;
+            }
+
+            const matFrame = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.42, metalness: 0.78 });
+            const matSide = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.65, transparent: true, opacity: 0.94 });
+            const matRail = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.85 });
+            const matGlass = new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, roughness: 0.1, metalness: 0.1 });
+            const matCableMgr = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.55, metalness: 0.7 });
+
+            function buildRackEnclosure(rackX, rackTitle, rackSub) {
+                const group = new THREE.Group();
+                group.position.set(rackX, 0, 0);
+
+                const base = new THREE.Mesh(new THREE.BoxGeometry(RACK_W, BASE_H, RACK_D), matFrame);
+                base.position.y = BASE_H / 2;
+                group.add(base);
+
+                const topCap = new THREE.Mesh(new THREE.BoxGeometry(RACK_W, TOP_H, RACK_D), matFrame);
+                topCap.position.y = BASE_H + RACK_INNER_H + TOP_H / 2;
+                group.add(topCap);
+
+                [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+                    const post = new THREE.Mesh(new THREE.BoxGeometry(0.036, RACK_INNER_H, 0.036), matFrame);
+                    post.position.set(sx * (RACK_W / 2 - 0.018), BASE_H + RACK_INNER_H / 2, sz * (RACK_D / 2 - 0.018));
+                    group.add(post);
+                });
+
+                [-1, 1].forEach(sx => {
+                    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.022, RACK_INNER_H, 0.014), matRail);
+                    rail.position.set(sx * 0.244, BASE_H + RACK_INNER_H / 2, RACK_D / 2 - 0.078);
+                    group.add(rail);
+
+                    const vManager = new THREE.Mesh(new THREE.BoxGeometry(0.046, RACK_INNER_H, 0.068), matCableMgr);
+                    vManager.position.set(sx * 0.286, BASE_H + RACK_INNER_H / 2, RACK_D / 2 - 0.055);
+                    group.add(vManager);
+
+                    const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(0.012, RACK_INNER_H, RACK_D - 0.04), matSide);
+                    sidePanel.position.set(sx * (RACK_W / 2 - 0.006), BASE_H + RACK_INNER_H / 2, 0);
+                    group.add(sidePanel);
+                    rackFrameMeshes.push(sidePanel);
+                });
+
+                const uCanvas = document.createElement('canvas');
+                uCanvas.width = 64;
+                uCanvas.height = 1024;
+                const uCtx = uCanvas.getContext('2d');
+                uCtx.fillStyle = '#0f172a';
+                uCtx.fillRect(0, 0, 64, 1024);
+                uCtx.fillStyle = '#94a3b8';
+                uCtx.font = 'bold 17px monospace';
+                uCtx.textAlign = 'center';
+                for (let u = 1; u <= 42; u++) {
+                    const py = 1024 - ((u - 0.35) / 42) * 1024;
+                    uCtx.fillText(`${u}U`, 32, py);
+                }
+                const uStrip = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.02, RACK_INNER_H),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(uCanvas) })
+                );
+                uStrip.position.set(0.244, BASE_H + RACK_INNER_H / 2, RACK_D / 2 - 0.070);
+                group.add(uStrip);
+
+                const doorPivot = new THREE.Group();
+                doorPivot.position.set(-RACK_W / 2 + 0.015, BASE_H + RACK_INNER_H / 2, RACK_D / 2 + 0.005);
+                const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(RACK_W - 0.02, RACK_INNER_H, 0.014), matGlass);
+                doorFrame.position.x = (RACK_W - 0.02) / 2;
+                doorPivot.add(doorFrame);
+                doorPivot.rotation.y = -Math.PI * 0.56;
+                group.add(doorPivot);
+                glassDoors.push(doorPivot);
+
+                const bCanvas = document.createElement('canvas');
+                bCanvas.width = 640;
+                bCanvas.height = 110;
+                const bCtx = bCanvas.getContext('2d');
+                bCtx.fillStyle = '#071124';
+                bCtx.fillRect(0, 0, 640, 110);
+                bCtx.strokeStyle = '#38bdf8';
+                bCtx.lineWidth = 4;
+                bCtx.strokeRect(3, 3, 634, 104);
+                bCtx.fillStyle = '#f8fafc';
+                bCtx.font = 'bold 26px Segoe UI, sans-serif';
+                bCtx.fillText(rackTitle, 20, 46);
+                bCtx.fillStyle = '#38bdf8';
+                bCtx.font = '18px Segoe UI, sans-serif';
+                bCtx.fillText(rackSub, 20, 84);
+
+                const banner = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.78, 0.14),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bCanvas), side: THREE.DoubleSide })
+                );
+                banner.position.set(0, RACK_TOTAL_H + 0.11, RACK_D / 2 - 0.08);
+                group.add(banner);
+                allLabels.push(banner);
+
+                scene.add(group);
+            }
+
+            buildRackEnclosure(RACK1_X, 'TỦ RACK #1 (42U) • 3 ISP, CORE, FW HA & AMP', 'Viettel/VNPT/FPT • MikroTik • 2x FW HA • 2x Dell • 115 RJ45');
+            buildRackEnclosure(RACK2_X, 'TỦ RACK #2 (42U) • 200 CAMERA & 2x NVR', 'Agg 10G • 5x Switch Cam + 5x AMP 1U (200 RJ45) • 2x NVR');
+
+            // Thanh quản lý cáp ngang AMP 1U
+            function createAmpCableManager(rackX, uBottom, showLogoRight = false) {
+                const y = uToY(uBottom, 1);
+                const zFront = RACK_D / 2 - 0.082;
+                const ampGroup = new THREE.Group();
+                ampGroup.position.set(rackX, y, zFront);
+
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.478, U_HEIGHT * 0.88, 0.048),
+                    new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.45, metalness: 0.72 })
+                );
+                body.position.z = 0.016;
+                ampGroup.add(body);
+
+                const c = document.createElement('canvas');
+                c.width = 768;
+                c.height = 72;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#090d14';
+                ctx.fillRect(0, 0, 768, 72);
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(2, 2, 764, 68);
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 34px Arial, sans-serif';
+                ctx.fillText('AMP', showLogoRight ? 570 : 75, 48);
+                ctx.fillStyle = '#64748b';
+                ctx.font = '14px monospace';
+                ctx.fillText('NETCONNECT 1U HORIZONTAL MANAGER', showLogoRight ? 110 : 370, 42);
+
+                const frontCover = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.476, U_HEIGHT * 0.84),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })
+                );
+                frontCover.position.z = 0.041;
+                ampGroup.add(frontCover);
+
+                const fingerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+                for (let f = 0; f < 24; f++) {
+                    const fx = -0.21 + f * (0.42 / 23);
+                    const finger = new THREE.Mesh(new THREE.BoxGeometry(0.004, U_HEIGHT * 0.96, 0.036), fingerMat);
+                    finger.position.set(fx, 0, 0.015);
+                    ampGroup.add(finger);
+                }
+
+                scene.add(ampGroup);
+                return { y, zSlot: zFront + 0.022 };
+            }
+
+            // Hai bó cáp trục dọc có dây thít đen chạy 2 bên khung tủ
+            function createVerticalCableBundles(rackX, bundleColor = 0x2563eb) {
+                [-1, 1].forEach(side => {
+                    const bx = rackX + side * 0.264;
+                    const bz = RACK_D / 2 - 0.068;
+                    const bundleGroup = new THREE.Group();
+
+                    for (let s = 0; s < 7; s++) {
+                        const offX = ((s % 3) - 1) * 0.0052;
+                        const offZ = (Math.floor(s / 3) - 1) * 0.0052;
+                        const curve = new THREE.CatmullRomCurve3([
+                            new THREE.Vector3(bx + offX, uToY(41), bz + offZ),
+                            new THREE.Vector3(bx + offX * 1.15, uToY(31), bz + offZ + 0.005),
+                            new THREE.Vector3(bx + offX * 1.1, uToY(21), bz + offZ + 0.004),
+                            new THREE.Vector3(bx + offX, uToY(11), bz + offZ),
+                            new THREE.Vector3(bx + offX, uToY(5), bz - 0.02)
+                        ]);
+                        const strand = new THREE.Mesh(
+                            new THREE.TubeGeometry(curve, 24, 0.0031, 6, false),
+                            new THREE.MeshStandardMaterial({ color: bundleColor, roughness: 0.45 })
+                        );
+                        bundleGroup.add(strand);
+                    }
+
+                    const tieMat = new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.7 });
+                    [38, 33, 28, 23, 18, 13, 7].forEach(uTie => {
+                        const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.006, 12), tieMat);
+                        tie.position.set(bx, uToY(uTie), bz + 0.002);
+                        bundleGroup.add(tie);
+                    });
+
+                    scene.add(bundleGroup);
+                });
+            }
+
+            createVerticalCableBundles(RACK1_X, 0x2563eb);
+            createVerticalCableBundles(RACK2_X, 0x2563eb);
+
+            // Tạo thiết bị trong tủ Rack
+            function createRackDevice(cfg) {
+                const {
+                    rackX, uBottom, uSpan = 1, depth = 0.46,
+                    bodyColor = 0x1e293b, accentColor = '#38bdf8',
+                    title, subtitle, portType = 'rj45_48', sfpCount = 4,
+                    meta
+                } = cfg;
+
+                const h = uSpan * U_HEIGHT - 0.0025;
+                const w = 0.478;
+                const y = uToY(uBottom, uSpan);
+                const zFront = RACK_D / 2 - 0.082;
+                const zCenter = zFront - depth / 2;
+
+                const devGroup = new THREE.Group();
+                devGroup.position.set(rackX, y, zCenter);
+
+                const chassis = new THREE.Mesh(
+                    new THREE.BoxGeometry(w, h, depth),
+                    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4, metalness: 0.72 })
+                );
+                chassis.castShadow = true;
+                chassis.receiveShadow = true;
+                devGroup.add(chassis);
+
+                [-1, 1].forEach(sx => {
+                    const ear = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.022, h * 0.92, 0.006),
+                        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.3 })
+                    );
+                    ear.position.set(sx * (w / 2 + 0.008), 0, depth / 2 - 0.003);
+                    devGroup.add(ear);
+                });
+
+                const c = document.createElement('canvas');
+                c.width = 512;
+                c.height = Math.max(64, uSpan * 64);
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#090f1d';
+                ctx.fillRect(0, 0, c.width, c.height);
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = 4;
+                ctx.strokeRect(3, 3, c.width - 6, c.height - 6);
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = `bold ${uSpan > 1 ? 24 : 19}px Segoe UI, sans-serif`;
+                ctx.fillText(title, 14, uSpan > 1 ? 46 : 27);
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = `${uSpan > 1 ? 17 : 13}px Segoe UI, sans-serif`;
+                ctx.fillText(subtitle, 14, uSpan > 1 ? 78 : 50);
+
+                const labelW = (portType === 'server_2u' || portType === 'ups_4u' || portType === 'nvr_2u' || portType === 'pdu') ? 0.235 : 0.165;
+                const labelPlane = new THREE.Mesh(
+                    new THREE.PlaneGeometry(labelW, h * 0.84),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })
+                );
+                labelPlane.position.set(-w / 2 + labelW / 2 + 0.008, 0, depth / 2 + 0.0012);
+                devGroup.add(labelPlane);
+                allLabels.push(labelPlane);
+
+                const anchors = { rj45: [], sfp: [], console: null, psuA: null, psuB: null, rearData: [] };
+                const worldZFront = zFront + 0.002;
+                const worldZRear = zCenter - depth / 2 - 0.002;
+
+                if (portType === 'rj45_48' || portType === 'rj45_24' || portType === 'patch_48' || portType === 'patch_24') {
+                    const is48 = portType.includes('48');
+                    const cols = is48 ? 24 : 12;
+                    const rows = 2;
+                    const startX = -0.055;
+                    const spanX = 0.245;
+                    const portGeo = new THREE.BoxGeometry(0.0075, 0.0068, 0.004);
+                    const portMat = new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.3 });
+                    const ledMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+
+                    for (let col = 0; col < cols; col++) {
+                        for (let row = 0; row < rows; row++) {
+                            const px = startX + (col / (cols - 1)) * spanX;
+                            const py = (row === 0 ? 0.0068 : -0.0068);
+                            const pMesh = new THREE.Mesh(portGeo, portMat);
+                            pMesh.position.set(px, py, depth / 2 + 0.0015);
+                            devGroup.add(pMesh);
+
+                            if (portType.startsWith('rj45')) {
+                                const led = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.002, 0.002), ledMat);
+                                led.position.set(px, py + (row === 0 ? 0.0052 : -0.0052), depth / 2 + 0.002);
+                                devGroup.add(led);
+                            }
+                            anchors.rj45.push(new THREE.Vector3(rackX + px, y + py, worldZFront));
+                        }
+                    }
+                }
+
+                if (sfpCount > 0) {
+                    const sfpGeo = new THREE.BoxGeometry(0.0095, 0.0085, 0.007);
+                    const sfpMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 });
+                    const baseSfpX = 0.205;
+                    for (let s = 0; s < sfpCount; s++) {
+                        const col = Math.floor(s / 2);
+                        const row = s % 2;
+                        const sx = baseSfpX + col * 0.013;
+                        const sy = (row === 0 ? 0.0068 : -0.0068);
+                        const sMesh = new THREE.Mesh(sfpGeo, sfpMat);
+                        sMesh.position.set(sx, sy, depth / 2 + 0.002);
+                        devGroup.add(sMesh);
+                        anchors.sfp.push(new THREE.Vector3(rackX + sx, y + sy, worldZFront));
+                    }
+                }
+
+                if (portType !== 'patch_48' && portType !== 'patch_24' && portType !== 'pdu' && portType !== 'ups_4u') {
+                    const conMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.0085, 0.0075, 0.005),
+                        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5 })
+                    );
+                    const cx = -w / 2 + labelW + 0.016;
+                    conMesh.position.set(cx, 0, depth / 2 + 0.002);
+                    devGroup.add(conMesh);
+                    anchors.console = new THREE.Vector3(rackX + cx, y, worldZFront);
+                }
+
+                if (portType === 'server_2u') {
+                    for (let bay = 0; bay < 8; bay++) {
+                        const bx = 0.04 + (bay % 4) * 0.046;
+                        const by = (bay < 4 ? 0.018 : -0.018);
+                        const tray = new THREE.Mesh(
+                            new THREE.BoxGeometry(0.041, 0.028, 0.006),
+                            new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8 })
+                        );
+                        tray.position.set(bx, by, depth / 2 + 0.002);
+                        devGroup.add(tray);
+
+                        const sled = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.005, 0.003), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+                        sled.position.set(bx + 0.014, by + 0.008, depth / 2 + 0.004);
+                        devGroup.add(sled);
+                    }
+                    anchors.rearData.push(new THREE.Vector3(rackX + 0.08, y + 0.01, worldZRear));
+                    anchors.rearData.push(new THREE.Vector3(rackX + 0.11, y + 0.01, worldZRear));
+                }
+
+                if (portType === 'ups_4u') {
+                    const lcdCanvas = document.createElement('canvas');
+                    lcdCanvas.width = 256;
+                    lcdCanvas.height = 128;
+                    const lctx = lcdCanvas.getContext('2d');
+                    lctx.fillStyle = '#0284c7';
+                    lctx.fillRect(0, 0, 256, 128);
+                    lctx.fillStyle = '#f8fafc';
+                    lctx.font = 'bold 28px monospace';
+                    lctx.fillText('220V AC / 50Hz', 18, 52);
+                    lctx.fillStyle = '#bae6fd';
+                    lctx.font = 'bold 24px monospace';
+                    lctx.fillText('LOAD: 42% OK', 18, 96);
+
+                    const lcd = new THREE.Mesh(
+                        new THREE.PlaneGeometry(0.115, 0.065),
+                        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lcdCanvas) })
+                    );
+                    lcd.position.set(0.11, 0, depth / 2 + 0.002);
+                    devGroup.add(lcd);
+                }
+
+                anchors.psuA = new THREE.Vector3(rackX - 0.17, y, worldZRear);
+                anchors.psuB = new THREE.Vector3(rackX + 0.17, y, worldZRear);
+
+                scene.add(devGroup);
+                chassis.userData = { isDevice: true, meta };
+                interactables.push(chassis);
+                return anchors;
+            }
+
+            // =========================================================================
+            // 1. TỦ RACK #1 (42U - 3 MODEM ISP, AMP 1U, MIKROTIK, 2x FW HA, CORE, ACCESS, DELL, CONSOLE)
+            // =========================================================================
+            const A = {};
+
+            A.r1_isp1 = createRackDevice({
+                rackX: RACK1_X, uBottom: 42, depth: 0.30, bodyColor: 0x1e293b, accentColor: '#ffd600',
+                title: 'MODEM / ONT ISP #1 (VIETTEL)', subtitle: 'Bridge Mode • Quang OS2 Vàng • WAN1',
+                portType: 'rj45_24', sfpCount: 2,
+                meta: {
+                    badge: 'TỦ #1 • 42U', title: 'Modem / ONT Nhà Mạng ISP #1 (Viettel)',
+                    sub: 'Bridge Mode • Nhận quang FTTH OS2 từ Trạm POP Viettel',
+                    role: 'Chuyển đổi quang FTTH Singlemode OS2 sang Ethernet Bridge Mode cấp IP Public trực tiếp cho MikroTik CCR2004.',
+                    inConn: 'Cáp quang FTTH OS2 vàng (#ffd600) từ Hộp ODF Viettel',
+                    outConn: 'LAN1 (Cat6A xanh lá) → AMP 39U → WAN1 MikroTik (38U)',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_isp2 = createRackDevice({
+                rackX: RACK1_X, uBottom: 41, depth: 0.30, bodyColor: 0x1e293b, accentColor: '#ffd600',
+                title: 'MODEM / ONT ISP #2 (VNPT)', subtitle: 'Bridge Mode • Quang OS2 Vàng • WAN2',
+                portType: 'rj45_24', sfpCount: 2,
+                meta: {
+                    badge: 'TỦ #1 • 41U', title: 'Modem / ONT Nhà Mạng ISP #2 (VNPT)',
+                    sub: 'Bridge Mode • Nhận quang FTTH OS2 từ Trạm POP VNPT',
+                    role: 'Đường Internet độc lập thứ 2 chạy gộp tải và dự phòng tự động trên Router MikroTik.',
+                    inConn: 'Cáp quang FTTH OS2 vàng (#ffd600) từ Hộp ODF VNPT',
+                    outConn: 'LAN1 (Cat6A xanh lá) → AMP 39U → WAN2 MikroTik (38U)',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_isp3 = createRackDevice({
+                rackX: RACK1_X, uBottom: 40, depth: 0.30, bodyColor: 0x1e293b, accentColor: '#ffd600',
+                title: 'MODEM / ONT ISP #3 (FPT TELECOM)', subtitle: 'Bridge Mode • Quang OS2 Vàng • WAN3',
+                portType: 'rj45_24', sfpCount: 2,
+                meta: {
+                    badge: 'TỦ #1 • 40U', title: 'Modem / ONT Nhà Mạng ISP #3 (FPT Telecom)',
+                    sub: 'Bridge Mode • Nhận quang FTTH OS2 từ Trạm POP FPT',
+                    role: 'Đường Internet dự phòng thứ 3 đảm bảo 400 thiết bị nhà máy luôn duy trì kết nối liên tục.',
+                    inConn: 'Cáp quang FTTH OS2 vàng (#ffd600) từ Hộp ODF FPT',
+                    outConn: 'LAN1 (Cat6A xanh lá) → AMP 39U → WAN3 MikroTik (38U)',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_amp_wan = createAmpCableManager(RACK1_X, 39, false);
+
+            A.r1_mikrotik = createRackDevice({
+                rackX: RACK1_X, uBottom: 38, depth: 0.38, bodyColor: 0xdbeafe, accentColor: '#00c853',
+                title: 'ROUTER MIKROTIK CCR2004 (3-WAN LB)', subtitle: 'Cân bằng tải Viettel + VNPT + FPT • PCC Failover',
+                portType: 'rj45_24', sfpCount: 4,
+                meta: {
+                    badge: 'TỦ #1 • 38U', title: 'Router Cân Bằng Tải MikroTik CCR2004',
+                    sub: 'Gộp 3 đường WAN (Viettel, VNPT, FPT) trước khi xuống Firewall HA',
+                    role: 'Cân bằng tải 3 đường Internet độc lập theo thuật toán PCC, tự động ngắt đường lỗi trong 2 giây.',
+                    inConn: 'WAN1, WAN2, WAN3 (Cat6A xanh lá) qua thanh AMP 39U',
+                    outConn: '2x Uplink Cat6A xanh dương → AMP 37U → 2x Firewall HA',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_amp_fw = createAmpCableManager(RACK1_X, 37, true);
+
+            A.r1_fw1 = createRackDevice({
+                rackX: RACK1_X, uBottom: 36, depth: 0.42, bodyColor: 0x7f1d1d, accentColor: '#2563eb',
+                title: 'FIREWALL FORTIGATE HA #1 (PRIMARY)', subtitle: 'Tường lửa UTP • Active • Failover <1s',
+                portType: 'rj45_24', sfpCount: 4,
+                meta: {
+                    badge: 'TỦ #1 • 36U', title: 'Firewall FortiGate HA #1 (Primary Active)',
+                    sub: 'Tường lửa chính • Chặn truy cập Internet vào VLAN 60 SMT',
+                    role: 'Kiểm soát chính sách bảo mật liên VLAN, IPS/IDS và đồng bộ trạng thái với FW #2 qua cáp HA Heartbeat cam.',
+                    inConn: 'Uplink xanh dương từ MikroTik + 2x Dây HA Sync cam',
+                    outConn: 'Quang OM3 10G Aqua (SFP+) → AMP 34U → Core Switch (33U)',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_fw2 = createRackDevice({
+                rackX: RACK1_X, uBottom: 35, depth: 0.42, bodyColor: 0x7f1d1d, accentColor: '#f97316',
+                title: 'FIREWALL FORTIGATE HA #2 (SECONDARY)', subtitle: 'Tường lửa UTP • Standby • HA Heartbeat <1s',
+                portType: 'rj45_24', sfpCount: 4,
+                meta: {
+                    badge: 'TỦ #1 • 35U', title: 'Firewall FortiGate HA #2 (Secondary Standby)',
+                    sub: 'Dự phòng nóng Active-Passive • Chuyển mạch <1s',
+                    role: 'Tiếp quản toàn bộ hệ thống tường lửa dưới 1 giây nếu Firewall Primary gặp sự cố phần cứng.',
+                    inConn: 'Uplink dự phòng + 2x Dây đồng bộ HA Heartbeat cam',
+                    outConn: 'Quang OM3 10G Aqua dự phòng → Core Switch (33U)',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_amp_core = createAmpCableManager(RACK1_X, 34, false);
+
+            A.r1_core = createRackDevice({
+                rackX: RACK1_X, uBottom: 33, depth: 0.48, bodyColor: 0x1e1b4b, accentColor: '#00e5ff',
+                title: 'CORE / DISTRIBUTION SWITCH L3 (10G)', subtitle: '24x 10G SFP+ + 8x 2.5G • Định tuyến VLAN & ERPS',
+                portType: 'rj45_24', sfpCount: 16,
+                meta: {
+                    badge: 'TỦ #1 • 33U', title: 'Core / Distribution Switch Layer 3 (10G)',
+                    sub: 'Trái tim định tuyến 10Gbps toàn nhà máy',
+                    role: 'Định tuyến tốc độ cao giữa các VLAN, cấp 20Gbps LACP cho 2 Server Dell, Tủ Camera #2 và vòng Ring ERPS xưởng.',
+                    inConn: 'Quang OM3 10G Aqua từ Cụm Firewall HA',
+                    outConn: 'Quang OM3 10G tới Server Dell, Tủ #2, Ring Xưởng & Access SW',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_amp_core_bot = createAmpCableManager(RACK1_X, 32, true);
+
+            // Tầng Access Văn phòng 200 thiết bị (31U -> 23U)
+            A.r1_sw1 = createRackDevice({
+                rackX: RACK1_X, uBottom: 31, depth: 0.44, bodyColor: 0x1e293b, accentColor: '#3b82f6',
+                title: 'SWITCH ACCESS USER #1 (48P PoE+)', subtitle: '48 cổng RJ45 xanh dương → PC 001–048',
+                portType: 'rj45_48', sfpCount: 4,
+                meta: {
+                    badge: 'TỦ #1 • 31U', title: 'Switch Access Văn Phòng #1 (48 Port)',
+                    sub: '48 sợi Patch Cord xanh dương qua thanh AMP 30U',
+                    role: 'Cấp kết nối Gigabit cho 48 PC cố định văn phòng (VLAN 30).',
+                    inConn: 'Quang OM3 10G Aqua từ Core Switch (33U)',
+                    outConn: '48 Patch Cord xanh dương → AMP 30U → Patch Panel #1 (29U)',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+            A.r1_amp1 = createAmpCableManager(RACK1_X, 30, false);
+            A.r1_pp1 = createRackDevice({
+                rackX: RACK1_X, uBottom: 29, depth: 0.22, bodyColor: 0x0f2942, accentColor: '#3b82f6',
+                title: 'PATCH PANEL USER #1 (48P CAT6)', subtitle: '48 đầu RJ45 cố định cho PC 001–048',
+                portType: 'patch_48', sfpCount: 0,
+                meta: { badge: 'TỦ #1 • 29U', title: 'Patch Panel Văn Phòng #1 (48 Port)', sub: 'Đấu nối cố định cáp trục PC 001–048', role: 'Giữ cố định cáp trục văn phòng, bảo vệ cổng Switch.', inConn: '48 Patch Cord xanh dương qua AMP 30U', outConn: 'Cáp trục Cat6 ra 48 bàn PC văn phòng', pwrConn: 'Thụ động' }
+            });
+
+            A.r1_sw2 = createRackDevice({
+                rackX: RACK1_X, uBottom: 28, depth: 0.44, bodyColor: 0x1e293b, accentColor: '#3b82f6',
+                title: 'SWITCH ACCESS USER #2 (48P PoE+)', subtitle: '48 cổng RJ45 xanh dương → PC 049–096',
+                portType: 'rj45_48', sfpCount: 4,
+                meta: {
+                    badge: 'TỦ #1 • 28U', title: 'Switch Access Văn Phòng #2 (48 Port)',
+                    sub: '48 sợi Patch Cord xanh dương qua thanh AMP 27U',
+                    role: 'Cấp kết nối Gigabit cho 48 PC cố định văn phòng tiếp theo.',
+                    inConn: 'Quang OM3 10G Aqua từ Core Switch (33U)',
+                    outConn: '48 Patch Cord xanh dương → AMP 27U → Patch Panel #2 (26U)',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+            A.r1_amp2 = createAmpCableManager(RACK1_X, 27, true);
+            A.r1_pp2 = createRackDevice({
+                rackX: RACK1_X, uBottom: 26, depth: 0.22, bodyColor: 0x0f2942, accentColor: '#3b82f6',
+                title: 'PATCH PANEL USER #2 (48P CAT6)', subtitle: '48 đầu RJ45 cố định cho PC 049–096',
+                portType: 'patch_48', sfpCount: 0,
+                meta: { badge: 'TỦ #1 • 26U', title: 'Patch Panel Văn Phòng #2 (48 Port)', sub: 'Đấu nối cố định cáp trục PC 049–096', role: 'Tập trung cáp trục văn phòng gọn gàng vào hai bó dọc tủ.', inConn: '48 Patch Cord xanh dương qua AMP 27U', outConn: 'Cáp trục Cat6 ra 48 bàn PC văn phòng', pwrConn: 'Thụ động' }
+            });
+
+            A.r1_sw3 = createRackDevice({
+                rackX: RACK1_X, uBottom: 25, depth: 0.44, bodyColor: 0x1e293b, accentColor: '#e2e8f0',
+                title: 'SWITCH WIFI 6 & VOIP #3 (48P PoE+)', subtitle: '15 RJ45 trắng (WiFi 6 AP) + 4 RJ45 xanh (PC 097–100)',
+                portType: 'rj45_48', sfpCount: 4,
+                meta: {
+                    badge: 'TỦ #1 • 25U', title: 'Switch PoE+ WiFi 6 & User #3 (48 Port)',
+                    sub: '15 WiFi 6 AP (100 Laptop/Phone) + 4 PC 097–100',
+                    role: 'Cấp PoE+ cho 15 bộ phát WiFi 6 (dây trắng xám) và kết nối 4 PC còn lại (dây xanh dương).',
+                    inConn: 'Quang OM3 10G Aqua từ Core Switch (33U)',
+                    outConn: '15 Patch Cord trắng + 4 Patch Cord xanh qua AMP 24U',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+            A.r1_amp3 = createAmpCableManager(RACK1_X, 24, false);
+            A.r1_pp3 = createRackDevice({
+                rackX: RACK1_X, uBottom: 23, depth: 0.22, bodyColor: 0x0f2942, accentColor: '#e2e8f0',
+                title: 'PATCH PANEL WIFI 6 & USER #3 (24P)', subtitle: '15 cổng WiFi 6 AP + 4 cổng PC 097–100',
+                portType: 'patch_24', sfpCount: 0,
+                meta: { badge: 'TỦ #1 • 23U', title: 'Patch Panel WiFi 6 & User #3 (24 Port)', sub: 'Đấu nối tuyến PoE+ cho 15 WiFi 6 AP & 4 PC', role: 'Phân phối cáp Cat6A PoE+ tới các bộ phát WiFi 6 văn phòng và nhà xưởng.', inConn: '19 Patch Cord qua AMP 24U', outConn: 'Cáp PoE+ tới 15 WiFi 6 AP & 4 PC', pwrConn: 'Thụ động' }
+            });
+
+            A.r1_srv1 = createRackDevice({
+                rackX: RACK1_X, uBottom: 20, uSpan: 2, depth: 0.72, bodyColor: 0x1e293b, accentColor: '#00e5ff',
+                title: 'SERVER DELL POWEREDGE R750 #1', subtitle: 'ERP • Active Directory • File Server • 20G LACP',
+                portType: 'server_2u', sfpCount: 2,
+                meta: {
+                    badge: 'TỦ #1 • 20U–21U', title: 'Máy Chủ Dell PowerEdge R750 #1 (2U)',
+                    sub: 'Hệ thống ERP, AD & Lưu trữ tập trung',
+                    role: 'Xử lý nghiệp vụ doanh nghiệp và xác thực người dùng qua 2 sợi quang OM3 10G Bonding mặt sau.',
+                    inConn: '2x Quang OM3 10G Aqua LACP mặt sau',
+                    outConn: 'Phục vụ 200 thiết bị văn phòng',
+                    pwrConn: '2x PSU 800W (Nguồn A Đen / Nguồn B Đỏ)'
+                }
+            });
+
+            A.r1_srv2 = createRackDevice({
+                rackX: RACK1_X, uBottom: 17, uSpan: 2, depth: 0.72, bodyColor: 0x1e293b, accentColor: '#a855f7',
+                title: 'SERVER DELL POWEREDGE R750 #2', subtitle: 'MES Dây chuyền SMT • Cảnh báo Kho MSD • 20G LACP',
+                portType: 'server_2u', sfpCount: 2,
+                meta: {
+                    badge: 'TỦ #1 • 17U–18U', title: 'Máy Chủ Dell PowerEdge R750 #2 (2U)',
+                    sub: 'Hệ thống MES Sản xuất SMT & Cảnh báo Kho MSD',
+                    role: 'Thu thập dữ liệu máy SMT, AOI/SPI, cổng ESD và giám sát độ ẩm kho MSD (30–60% RH).',
+                    inConn: '2x Quang OM3 10G Aqua LACP mặt sau',
+                    outConn: 'Điều phối VLAN 60 (SMT/ESD/MSD)',
+                    pwrConn: '2x PSU 800W (Nguồn A Đen / Nguồn B Đỏ)'
+                }
+            });
+
+            A.r1_console = createRackDevice({
+                rackX: RACK1_X, uBottom: 15, depth: 0.36, bodyColor: 0x0c4a6e, accentColor: '#38bdf8',
+                title: 'CONSOLE SERVER 16-PORT (OOB MGMT)', subtitle: 'Cáp Console Rollover (9600 8-N-1) tới mọi thiết bị',
+                portType: 'rj45_24', sfpCount: 0,
+                meta: {
+                    badge: 'TỦ #1 • 15U', title: 'Console Server 16-Port (Out-of-Band)',
+                    sub: 'Quản trị cấu hình trực tiếp qua cổng Console',
+                    role: 'Kết nối Máy tính Kỹ sư Mạng (10.10.10.100) với cổng Console của MikroTik, 2 Firewall, Core Switch và Switch Access.',
+                    inConn: 'Cáp Console Rollover xanh nhạt từ Máy Kỹ sư',
+                    outConn: 'Cáp Console tới từng thiết bị mạng trong tủ',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_oob_sw = createRackDevice({
+                rackX: RACK1_X, uBottom: 14, depth: 0.36, bodyColor: 0x0f172a, accentColor: '#38bdf8',
+                title: 'SWITCH OOB MANAGEMENT 24P (VLAN 10)', subtitle: 'Mạng quản trị SSHv2 / HTTPS / Dell iDRAC9',
+                portType: 'rj45_24', sfpCount: 0,
+                meta: {
+                    badge: 'TỦ #1 • 14U', title: 'Switch OOB Management 24P (VLAN 10)',
+                    sub: 'Cô lập hoàn toàn luồng quản trị SSH/iDRAC9',
+                    role: 'Cung cấp mạng quản trị riêng biệt cho Kỹ sư truy cập SSHv2, Web GUI và Dell iDRAC9.',
+                    inConn: 'Cáp Cat6A OOB từ Máy Kỹ sư (10.10.10.100)',
+                    outConn: 'Cổng Management các thiết bị & Dell iDRAC9',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r1_pdu1 = createRackDevice({
+                rackX: RACK1_X, uBottom: 12, depth: 0.16, bodyColor: 0x1e293b, accentColor: '#1e293b',
+                title: 'THANH NGUỒN PDU #1 (NGUỒN A - ĐEN)', subtitle: 'Nhận điện từ UPS #1 → Cấp cho PSU-A',
+                portType: 'pdu', sfpCount: 0,
+                meta: { badge: 'TỦ #1 • 12U', title: 'PDU #1 Nguồn A (Dây Đen)', sub: 'Phân phối nguồn dự phòng nhánh A', role: 'Nhận điện từ UPS #1 cấp cho bộ nguồn thứ nhất của thiết bị.', inConn: 'UPS #1 (01U–04U)', outConn: 'PSU-A các thiết bị Tủ #1', pwrConn: 'UPS #1 (220V)' }
+            });
+
+            A.r1_pdu2 = createRackDevice({
+                rackX: RACK1_X, uBottom: 10, depth: 0.16, bodyColor: 0x450a0a, accentColor: '#ef4444',
+                title: 'THANH NGUỒN PDU #2 (NGUỒN B - ĐỎ)', subtitle: 'Nhận điện từ UPS #2 → Cấp cho PSU-B',
+                portType: 'pdu', sfpCount: 0,
+                meta: { badge: 'TỦ #1 • 10U', title: 'PDU #2 Nguồn B (Dây Đỏ)', sub: 'Phân phối nguồn dự phòng nhánh B', role: 'Nhận điện từ UPS #2 cấp cho bộ nguồn dự phòng thứ hai của thiết bị.', inConn: 'UPS #2 (01U–04U)', outConn: 'PSU-B các thiết bị Tủ #1', pwrConn: 'UPS #2 (220V)' }
+            });
+
+            A.r1_ups = createRackDevice({
+                rackX: RACK1_X, uBottom: 1, uSpan: 4, depth: 0.72, bodyColor: 0x1e1b4b, accentColor: '#0ea5e9',
+                title: 'UPS ONLINE 6KVA #1 (LCD 220V / LOAD 42%)', subtitle: 'Lưu điện liên tục 0ms • Nguồn A (Đen) & B (Đỏ)',
+                portType: 'ups_4u', sfpCount: 0,
+                meta: { badge: 'TỦ #1 • 01U–04U', title: 'UPS Online 6KVA #1 (4U)', sub: '220V AC / LOAD 42% • Dự phòng 0ms', role: 'Cung cấp nguồn sạch liên tục cho toàn bộ Tủ Rack #1.', inConn: 'Điện lưới 220V', outConn: 'PDU #1 (Đen) & PDU #2 (Đỏ)', pwrConn: '220V + Ắc quy' }
+            });
+
+            // =========================================================================
+            // 2. TỦ RACK #2 (42U - 200 CAMERA IP & 2x NVR 128 KÊNH)
+            // =========================================================================
+            A.r2_amp_top = createAmpCableManager(RACK2_X, 41, false);
+
+            A.r2_agg = createRackDevice({
+                rackX: RACK2_X, uBottom: 40, depth: 0.46, bodyColor: 0x1e1b4b, accentColor: '#00e5ff',
+                title: 'SWITCH AGGREGATION CCTV (24x 10G SFP+)', subtitle: 'Nhận 2x OM3 10G LACP từ Tủ #1 • Gom 200 Camera',
+                portType: 'rj45_24', sfpCount: 12,
+                meta: {
+                    badge: 'TỦ #2 • 40U', title: 'Switch Aggregation CCTV (24x 10G SFP+)',
+                    sub: 'Gom băng thông 200 Camera IP & 2 NVR 128 kênh',
+                    role: 'Nhận 2 sợi Quang OM3 10G Aqua từ Core Switch Tủ #1 qua thang cáp treo trên cao và phân phối xuống 5 Switch Camera & 2 NVR.',
+                    inConn: '2x Quang OM3 10G Aqua LACP từ Tủ #1',
+                    outConn: '5x Quang 10G xuống Switch Cam & 2x Quang 10G xuống NVR',
+                    pwrConn: 'Nguồn kép A/B mặt sau'
+                }
+            });
+
+            A.r2_camPairs = [];
+            const camSpecs = [
+                { swU: 39, ampU: 38, ppU: 37, count: 48, label: 'CAM 001–048', logoR: false },
+                { swU: 36, ampU: 35, ppU: 34, count: 48, label: 'CAM 049–096', logoR: true },
+                { swU: 33, ampU: 32, ppU: 31, count: 48, label: 'CAM 097–144', logoR: false },
+                { swU: 30, ampU: 29, ppU: 28, count: 48, label: 'CAM 145–192', logoR: true },
+                { swU: 27, ampU: 26, ppU: 25, count: 8,  label: 'CAM 193–200 (8 RJ45)', logoR: false }
+            ];
+
+            camSpecs.forEach((spec, idx) => {
+                const is24 = spec.count < 48;
+                const sw = createRackDevice({
+                    rackX: RACK2_X, uBottom: spec.swU, depth: 0.42, bodyColor: 0x1e293b, accentColor: '#facc15',
+                    title: `SWITCH POE+ CAMERA #${idx + 1} (${is24 ? '24P' : '48P'})`,
+                    subtitle: `PoE+ cho ${spec.label} (VLAN 20 • Dây vàng)`,
+                    portType: is24 ? 'rj45_24' : 'rj45_48', sfpCount: 2,
+                    meta: {
+                        badge: `TỦ #2 • ${spec.swU}U`, title: `Switch PoE+ Camera #${idx + 1}`,
+                        sub: `Cấp PoE+ cho ${spec.label}`,
+                        role: `Cấp nguồn PoE+ và dữ liệu cho ${spec.count} Camera IP qua thanh quản lý cáp ngang AMP 1U (${spec.ampU}U).`,
+                        inConn: 'Quang 10G SFP+ từ Switch Agg CCTV (40U)',
+                        outConn: `${spec.count} Patch Cord RJ45 vàng → AMP (${spec.ampU}U) → Patch Panel`,
+                        pwrConn: 'Nguồn kép A/B mặt sau'
+                    }
+                });
+                const amp = createAmpCableManager(RACK2_X, spec.ampU, spec.logoR);
+                const pp = createRackDevice({
+                    rackX: RACK2_X, uBottom: spec.ppU, depth: 0.22, bodyColor: 0x0f2942, accentColor: '#facc15',
+                    title: `PATCH PANEL CAMERA #${idx + 1} (${is24 ? '24P' : '48P'})`,
+                    subtitle: `Đấu nối ${spec.count} đầu RJ45 • ${spec.label}`,
+                    portType: is24 ? 'patch_24' : 'patch_48', sfpCount: 0,
+                    meta: {
+                        badge: `TỦ #2 • ${spec.ppU}U`, title: `Patch Panel Camera #${idx + 1}`,
+                        sub: `Đấu nối ${spec.label}`,
+                        role: 'Đấu nối cáp trục Cat6 PoE+ từ 200 Camera văn phòng & nhà xưởng.',
+                        inConn: `${spec.count} Patch Cord vàng qua khe thanh AMP`,
+                        outConn: `Bó cáp trục Cat6 PoE+ tới ${spec.count} Camera`,
+                        pwrConn: 'Thụ động'
+                    }
+                });
+                A.r2_camPairs.push({ sw, amp, pp, count: spec.count, label: spec.label });
+            });
+
+            A.r2_nvr1 = createRackDevice({
+                rackX: RACK2_X, uBottom: 21, uSpan: 2, depth: 0.62, bodyColor: 0x064e3b, accentColor: '#facc15',
+                title: 'NVR ENTERPRISE 128 KÊNH #1 (RAID 6)', subtitle: 'Lưu trữ Cam 001–100 • 16 HDD 4K • 2x OM3 10G',
+                portType: 'nvr_2u', sfpCount: 2,
+                meta: { badge: 'TỦ #2 • 21U–22U', title: 'Đầu Ghi NVR Enterprise 128 Kênh #1', sub: 'Ghi hình Cam 001–100 • RAID 6', role: 'Lưu trữ liên tục 24/7 luồng camera giám sát với độ dự phòng RAID 6.', inConn: '2x Quang 10G Aqua từ Switch Agg CCTV (40U)', outConn: 'Hiển thị giám sát lên Video Wall', pwrConn: 'Nguồn kép A/B mặt sau' }
+            });
+
+            A.r2_nvr2 = createRackDevice({
+                rackX: RACK2_X, uBottom: 18, uSpan: 2, depth: 0.62, bodyColor: 0x064e3b, accentColor: '#facc15',
+                title: 'NVR ENTERPRISE 128 KÊNH #2 (RAID 6)', subtitle: 'Lưu trữ Cam 101–200 • 16 HDD 4K • 2x OM3 10G',
+                portType: 'nvr_2u', sfpCount: 2,
+                meta: { badge: 'TỦ #2 • 18U–19U', title: 'Đầu Ghi NVR Enterprise 128 Kênh #2', sub: 'Ghi hình Cam 101–200 • RAID 6', role: 'Lưu trữ toàn bộ camera khu vực nhà xưởng SMT & an ninh vành đai.', inConn: '2x Quang 10G Aqua từ Switch Agg CCTV (40U)', outConn: 'Hiển thị giám sát lên Video Wall', pwrConn: 'Nguồn kép A/B mặt sau' }
+            });
+
+            A.r2_pdu1 = createRackDevice({
+                rackX: RACK2_X, uBottom: 12, depth: 0.16, bodyColor: 0x1e293b, accentColor: '#1e293b',
+                title: 'THANH NGUỒN PDU #1 (NGUỒN A - ĐEN)', subtitle: 'Nguồn dự phòng nhánh A cho Tủ #2',
+                portType: 'pdu', sfpCount: 0,
+                meta: { badge: 'TỦ #2 • 12U', title: 'PDU #1 Nhánh A (Dây Đen)', sub: 'Cấp nguồn nhánh A', role: 'Cấp nguồn nhánh A cho 5 Switch Camera & 2 NVR.', inConn: 'UPS #1 (Nhánh A)', outConn: 'PSU-A các thiết bị Tủ #2', pwrConn: 'UPS #1' }
+            });
+
+            A.r2_pdu2 = createRackDevice({
+                rackX: RACK2_X, uBottom: 10, depth: 0.16, bodyColor: 0x450a0a, accentColor: '#ef4444',
+                title: 'THANH NGUỒN PDU #2 (NGUỒN B - ĐỎ)', subtitle: 'Nguồn dự phòng nhánh B cho Tủ #2',
+                portType: 'pdu', sfpCount: 0,
+                meta: { badge: 'TỦ #2 • 10U', title: 'PDU #2 Nhánh B (Dây Đỏ)', sub: 'Cấp nguồn nhánh B', role: 'Cấp nguồn nhánh B cho 5 Switch Camera & 2 NVR.', inConn: 'UPS #2 (Nhánh B)', outConn: 'PSU-B các thiết bị Tủ #2', pwrConn: 'UPS #2' }
+            });
+
+            A.r2_ups = createRackDevice({
+                rackX: RACK2_X, uBottom: 1, uSpan: 4, depth: 0.72, bodyColor: 0x1e1b4b, accentColor: '#0ea5e9',
+                title: 'UPS ONLINE 6KVA #2 (CCTV & 2x NVR)', subtitle: '220V • Nuôi 200 Camera PoE+ & 2 NVR khi mất điện',
+                portType: 'ups_4u', sfpCount: 0,
+                meta: { badge: 'TỦ #2 • 01U–04U', title: 'UPS Online 6KVA #2 (4U)', sub: 'Lưu điện hệ thống 200 Camera', role: 'Duy trì nguồn điện liên tục cho toàn bộ 200 Camera & 2 NVR.', inConn: 'Điện lưới 220V', outConn: 'PDU #1 & PDU #2', pwrConn: '220V + Ắc quy' }
+            });
+
+            // =========================================================================
+            // 3. CÁC KHU VỰC XUNG QUANH TRONG KHÔNG GIAN 3D
+            // =========================================================================
+            const trayY = RACK_TOTAL_H + 0.36;
+            const trayMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.3 });
+            const mainTray = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.04, 0.44), trayMat);
+            mainTray.position.set(0.1, trayY, -0.05);
+            scene.add(mainTray);
+
+            // 3 Hộp ODF / Trạm POP Nhà phân phối mạng độc lập bên ngoài phòng Server (Tường kỹ thuật bên trái)
+            const ispProviders = [
+                { name: 'ISP #1: VIETTEL FTTH', sub: 'Leased Line / FTTH • OS2 Vàng', y: 2.55, color: 0x059669 },
+                { name: 'ISP #2: VNPT FTTH', sub: 'FiberVNN Doanh nghiệp • OS2 Vàng', y: 2.10, color: 0x0284c7 },
+                { name: 'ISP #3: FPT TELECOM', sub: 'FPT Business FTTH • OS2 Vàng', y: 1.65, color: 0xd97706 }
+            ];
+            const ispBoxPositions = [];
+
+            ispProviders.forEach((isp, idx) => {
+                const pos = new THREE.Vector3(-2.35, isp.y, -0.45);
+                ispBoxPositions.push(pos);
+
+                const box = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.46, 0.32, 0.16),
+                    new THREE.MeshStandardMaterial({ color: isp.color, metalness: 0.55, roughness: 0.35 })
+                );
+                box.position.copy(pos);
+                box.userData = {
+                    isDevice: true,
+                    meta: {
+                        badge: `NHÀ MẠNG #${idx + 1}`, title: isp.name,
+                        sub: isp.sub,
+                        role: 'Trạm POP / Hộp ODF nhà cung cấp dịch vụ Internet độc lập dẫn cáp quang FTTH OS2 vào Modem Bridge Mode.',
+                        inConn: 'Cáp quang trục nhà mạng bên ngoài',
+                        outConn: `Cáp quang Singlemode OS2 vàng (#ffd600) → Modem ISP #${idx + 1}`,
+                        pwrConn: 'Thụ động (ODF Quang)'
+                    }
+                };
+                interactables.push(box);
+                scene.add(box);
+
+                const c = document.createElement('canvas');
+                c.width = 420;
+                c.height = 90;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#071124';
+                ctx.fillRect(0, 0, 420, 90);
+                ctx.strokeStyle = '#ffd600';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(3, 3, 414, 84);
+                ctx.fillStyle = '#fef08a';
+                ctx.font = 'bold 24px Segoe UI, sans-serif';
+                ctx.fillText(isp.name, 16, 40);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.font = '16px Segoe UI, sans-serif';
+                ctx.fillText(isp.sub, 16, 70);
+
+                const lbl = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.68, 0.15),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide })
+                );
+                lbl.position.set(pos.x, pos.y + 0.25, pos.z);
+                scene.add(lbl);
+                allLabels.push(lbl);
+            });
+
+            // Trạm Máy Tính Kỹ Sư Mạng (Ngay trước phòng Server)
+            const adminDeskPos = new THREE.Vector3(-2.15, 0.78, 1.85);
+            const adminDesk = new THREE.Group();
+            adminDesk.position.copy(adminDeskPos);
+            const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.62), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }));
+            adminDesk.add(deskTop);
+            [[-0.5, -0.25], [0.5, -0.25], [-0.5, 0.25], [0.5, 0.25]].forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.76, 0.04), trayMat);
+                leg.position.set(lx, -0.39, lz);
+                adminDesk.add(leg);
+            });
+            const adminMonitor = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.34, 0.03), new THREE.MeshBasicMaterial({ color: 0x0ea5e9 }));
+            adminMonitor.position.set(0, 0.22, -0.1);
+            adminMonitor.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'TRẠM KỸ SƯ MẠNG', title: 'Máy Tính Kỹ Sư Mạng (IP: 10.10.10.100 - VLAN 10)',
+                    sub: 'Cắm Cáp Console Rollover (15U) & SSH OOB vào Core Switch (33U)',
+                    role: 'Trạm quản trị tập trung cho phép cấu hình trực tiếp qua cổng Console (9600-8-N-1) hoặc truy cập SSHv2 / HTTPS / Dell iDRAC9.',
+                    inConn: 'Cáp Console Rollover (#38bdf8) & Mạng quản trị VLAN 10',
+                    outConn: 'Cấu hình MikroTik, 2x FW HA, Core, Access Switch & 2x Dell Server',
+                    pwrConn: 'UPS Phòng Server'
+                }
+            };
+            interactables.push(adminMonitor);
+            adminDesk.add(adminMonitor);
+            scene.add(adminDesk);
+
+            // Khu Văn Phòng & Trung Tâm Giám Sát (Bên trái)
+            const officePcPos = new THREE.Vector3(-5.6, 0.78, 0.4);
+            for (let row = 0; row < 2; row++) {
+                const table = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.05, 0.9), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+                table.position.set(-5.6, 0.76, -0.3 + row * 1.45);
+                scene.add(table);
+                for (let c = 0; c < 4; c++) {
+                    const pc = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.03), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+                    pc.position.set(-6.65 + c * 0.7, 0.93, -0.3 + row * 1.45);
+                    pc.userData = {
+                        isDevice: true,
+                        meta: {
+                            badge: 'VĂN PHÒNG • VLAN 30', title: 'Cụm 100 Máy Tính PC Desktop Văn Phòng',
+                            sub: '100 cổng RJ45 xanh dương qua thanh AMP 1U',
+                            role: 'Phục vụ 100 máy tính làm việc khối văn phòng truy cập ERP & Internet.',
+                            inConn: '100 sợi cáp Cat6 xanh dương từ Patch Panel Tủ #1',
+                            outConn: 'Truy cập Server ERP #1 & 3 đường Internet',
+                            pwrConn: 'Điện văn phòng'
+                        }
+                    };
+                    interactables.push(pc);
+                    scene.add(pc);
+                }
+            }
+
+            const videoWallPos = new THREE.Vector3(-7.0, 1.85, -1.6);
+            const videoWall = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.94, 0.06), new THREE.MeshBasicMaterial({ color: 0x0284c7 }));
+            videoWall.position.copy(videoWallPos);
+            videoWall.rotation.y = Math.PI * 0.18;
+            videoWall.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'TRUNG TÂM GIÁM SÁT', title: 'Màn Hình Video Wall Giám Sát 200 Camera IP',
+                    sub: 'Hiển thị trực tiếp từ 2 Đầu ghi NVR Enterprise 128 kênh',
+                    role: 'Giám sát an ninh 24/7 toàn bộ khu văn phòng, cổng kiểm soát ESD và dây chuyền sản xuất SMT.',
+                    inConn: 'Luồng hình ảnh từ 2x NVR 128 kênh (Tủ #2)',
+                    outConn: 'Hiển thị đa khung hình 4K',
+                    pwrConn: 'UPS Trung tâm'
+                }
+            };
+            interactables.push(videoWall);
+            scene.add(videoWall);
+
+            const officeApPos = new THREE.Vector3(-5.4, 2.75, 0.4);
+            const officeAp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 20), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+            officeAp.position.copy(officeApPos);
+            officeAp.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'WIFI 6 ENTERPRISE • VLAN 40', title: 'Cụm 15 Bộ Phát WiFi 6 Enterprise (100 Laptop & Điện thoại)',
+                    sub: 'Chuyển vùng nhanh Fast Roaming 802.11k/v/r (<50ms)',
+                    role: 'Phủ sóng WiFi 6 tốc độ cao cho 100 Laptop và Điện thoại nhân viên văn phòng.',
+                    inConn: '15 sợi cáp Cat6A PoE+ trắng xám từ Switch #3 (25U)',
+                    outConn: 'Sóng WiFi 6 băng tần kép 2.4GHz / 5GHz',
+                    pwrConn: 'PoE+ (802.3at)'
+                }
+            };
+            interactables.push(officeAp);
+            scene.add(officeAp);
+
+            // Khu Nhà Xưởng Sản Xuất Linh Kiện Điện Tử (SMT / Cleanroom - Bên phải)
+            const idfPos = new THREE.Vector3(4.3, 1.35, -0.8);
+            const idfBox = new THREE.Mesh(
+                new THREE.BoxGeometry(0.56, 0.78, 0.36),
+                new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.7, roughness: 0.35 })
+            );
+            idfBox.position.copy(idfPos);
+            idfBox.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'NHÀ XƯỞNG • IP65', title: 'Tủ Mạng Nhánh Công Nghiệp IDF Chuẩn IP65',
+                    sub: 'Vòng Ring Quang Armored OM3 ERPS (<50ms) • Cáp LSZH Tím',
+                    role: 'Nhận 2 tuyến quang bọc thép OM3 đi theo 2 đường vật lý độc lập (ERPS <50ms) và cấp cáp chống cháy LSZH Cat6A S/FTP cho khu SMT/ESD/MSD.',
+                    inConn: '2x Quang bọc thép Armored OM3 Aqua (Ring ERPS)',
+                    outConn: 'Cáp LSZH Cat6A S/FTP tím → SMT, Reflow, AOI/SPI, ESD & Kho MSD',
+                    pwrConn: 'UPS Công nghiệp xưởng'
+                }
+            };
+            interactables.push(idfBox);
+            scene.add(idfBox);
+
+            const smtLinePos = new THREE.Vector3(6.4, 0.85, -0.5);
+            const smtMachine = new THREE.Mesh(
+                new THREE.BoxGeometry(2.2, 0.95, 0.76),
+                new THREE.MeshStandardMaterial({ color: 0x9333ea, metalness: 0.55, roughness: 0.35 })
+            );
+            smtMachine.position.copy(smtLinePos);
+            smtMachine.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'CLEANROOM • VLAN 60', title: 'Dây Chuyền SMT Pick & Place, Lò Hàn Reflow & AOI/SPI',
+                    sub: 'VLAN 60 (OT/MES cô lập Internet) • Cáp LSZH Cat6A S/FTP tím',
+                    role: 'Truyền dữ liệu sản xuất MES thời gian thực về Server Dell #2 trên VLAN 60 chặn 100% Internet, dùng cáp LSZH chống cháy không khói độc & bọc bạc chống nhiễu lò hàn.',
+                    inConn: 'Cáp LSZH Cat6A S/FTP tím từ Tủ IDF IP65',
+                    outConn: 'Dữ liệu MES về Server Dell #2 (17U)',
+                    pwrConn: 'Ổn áp dây chuyền SMT'
+                }
+            };
+            interactables.push(smtMachine);
+            scene.add(smtMachine);
+
+            const esdGatePos = new THREE.Vector3(4.6, 0.65, 1.35);
+            const esdGate = new THREE.Mesh(
+                new THREE.BoxGeometry(0.42, 1.15, 0.65),
+                new THREE.MeshStandardMaterial({ color: 0x7e22ce, metalness: 0.6 })
+            );
+            esdGate.position.copy(esdGatePos);
+            esdGate.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'KIỂM SOÁT ESD • VLAN 60', title: 'Cổng Kiểm Tra Tĩnh Điện ESD Turnstile',
+                    sub: 'VLAN 60 • Cáp LSZH Cat6A S/FTP tím',
+                    role: 'Đo điện trở tĩnh điện vòng đeo tay & giày chống tĩnh điện trước khi công nhân bước vào phòng sạch SMT.',
+                    inConn: 'Cáp LSZH Cat6A S/FTP tím từ Tủ IDF IP65',
+                    outConn: 'Dữ liệu chấm công & đạt chuẩn ESD về Server MES',
+                    pwrConn: '24VDC'
+                }
+            };
+            interactables.push(esdGate);
+            scene.add(esdGate);
+
+            const msdSensorPos = new THREE.Vector3(7.0, 1.85, 1.45);
+            const msdSensor = new THREE.Mesh(
+                new THREE.BoxGeometry(0.34, 0.24, 0.14),
+                new THREE.MeshBasicMaterial({ color: 0xc084fc })
+            );
+            msdSensor.position.copy(msdSensorPos);
+            msdSensor.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'KHO MSD • IOT SENSOR', title: 'Cảm Biến Độ Ẩm, Nhiệt Độ & Tĩnh Điện Kho MSD',
+                    sub: '45% RH / 24.5°C (Ngưỡng 30–60% RH) • Cảnh báo tự động',
+                    role: 'Giám sát liên tục nhiệt độ, độ ẩm (30–60% RH) và tĩnh điện tại kho linh kiện nhạy cảm ẩm (MSD), gửi cảnh báo tự động về Server Dell #2.',
+                    inConn: 'Cáp LSZH Cat6A S/FTP PoE từ Tủ IDF IP65',
+                    outConn: 'Cảnh báo tự động về Server Dell #2',
+                    pwrConn: 'PoE'
+                }
+            };
+            interactables.push(msdSensor);
+            scene.add(msdSensor);
+
+            const factoryApPos = new THREE.Vector3(6.0, 2.75, 0.3);
+            const factoryAp = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 20), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+            factoryAp.position.copy(factoryApPos);
+            factoryAp.userData = {
+                isDevice: true,
+                meta: {
+                    badge: 'WIFI 6 CÔNG NGHIỆP IP67 • VLAN 50', title: 'Bộ Phát WiFi 6 Công Nghiệp IP67 Nhà Xưởng',
+                    sub: 'Fast Roaming 802.11k/v/r (<50ms) cho PDA & Xe tự hành AGV',
+                    role: 'Đảm bảo máy quét mã vạch linh kiện và xe AGV chuyển trạm phát mượt mà dưới 50ms.',
+                    inConn: 'Cáp Cat6A STP từ Tủ IDF IP65',
+                    outConn: 'Phủ sóng toàn bộ khu vực nhà xưởng',
+                    pwrConn: 'PoE+'
+                }
+            };
+            interactables.push(factoryAp);
+            scene.add(factoryAp);
+
+            // =========================================================================
+            // 4. HỆ THỐNG ĐI DÂY 3D CHUẨN MÀU TIA-568 & THANH QUẢN LÝ CÁP NGANG AMP 1U
+            // =========================================================================
+            const cableGroups = {
+                isp_ftth: [],
+                wan_ha: [],
+                om3_10g: [],
+                lan_wifi: [],
+                poe_cam: [],
+                smt_lszh: [],
+                console_oob: [],
+                power_ab: []
+            };
+            const animatedPackets = [];
+
+            const plugBodyGeo = new THREE.BoxGeometry(0.0068, 0.0058, 0.011);
+            const plugBootGeo = new THREE.BoxGeometry(0.0056, 0.0052, 0.008);
+            const matPlugClear = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.88, roughness: 0.2 });
+
+            function attachRj45Plug(pos, bootColorHex) {
+                const plugGroup = new THREE.Group();
+                plugGroup.position.set(pos.x, pos.y, pos.z + 0.0055);
+                const head = new THREE.Mesh(plugBodyGeo, matPlugClear);
+                const boot = new THREE.Mesh(plugBootGeo, new THREE.MeshStandardMaterial({ color: bootColorHex, roughness: 0.5 }));
+                boot.position.z = 0.0085;
+                plugGroup.add(head, boot);
+                scene.add(plugGroup);
+                return plugGroup;
+            }
+
+            // Dây nhảy Patch Cord uốn vòng cung ngắn chui thẳng vào khe thanh AMP 1U
+            function addAmpPatchCord(category, pSw, pPp, ampInfo, bootHex, cordHex) {
+                const plugA = attachRj45Plug(pSw, bootHex);
+                const plugB = attachRj45Plug(pPp, bootHex);
+
+                const curve = new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(pSw.x, pSw.y, pSw.z + 0.012),
+                    new THREE.Vector3(pSw.x, (pSw.y + ampInfo.y) * 0.5 + 0.004, ampInfo.zSlot + 0.009),
+                    new THREE.Vector3(pSw.x, ampInfo.y, ampInfo.zSlot - 0.004),
+                    new THREE.Vector3(pPp.x, (ampInfo.y + pPp.y) * 0.5 - 0.004, ampInfo.zSlot + 0.009),
+                    new THREE.Vector3(pPp.x, pPp.y, pPp.z + 0.012)
+                ]);
+
+                const mat = new THREE.MeshStandardMaterial({
+                    color: cordHex,
+                    emissive: cordHex,
+                    emissiveIntensity: 0.16,
+                    roughness: 0.45,
+                    transparent: true,
+                    opacity: 0.96
+                });
+                const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.0021, 6, false), mat);
+                scene.add(mesh);
+                cableGroups[category].push(mesh, plugA, plugB);
+            }
+
+            function addRoute(category, colorHex, points, radius, meta, withPacket = false, speed = 0.003, phase = 0) {
+                const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.12);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: colorHex,
+                    emissive: colorHex,
+                    emissiveIntensity: 0.25,
+                    roughness: 0.35,
+                    transparent: true,
+                    opacity: 0.95
+                });
+                const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, radius, 7, false), mat);
+                mesh.userData = { isCable: true, category, meta };
+                interactables.push(mesh);
+                scene.add(mesh);
+                cableGroups[category].push(mesh);
+
+                if (withPacket) {
+                    const pkt = new THREE.Mesh(
+                        new THREE.SphereGeometry(radius * 2.0, 10, 10),
+                        new THREE.MeshBasicMaterial({ color: 0xffffff })
+                    );
+                    scene.add(pkt);
+                    cableGroups[category].push(pkt);
+                    animatedPackets.push({ mesh: pkt, curve, t: phase % 1, speed });
+                }
+            }
+
+            // 1. isp_ftth (#ffd600 vàng): Quang Singlemode OS2 từ 3 Hộp ODF Viettel, VNPT, FPT vào 3 Modem Bridge (42U, 41U, 40U)
+            [A.r1_isp1, A.r1_isp2, A.r1_isp3].forEach((modem, idx) => {
+                const ispPos = ispBoxPositions[idx];
+                const pModemIn = modem.sfp[0];
+                const ispName = ['VIETTEL FTTH', 'VNPT FTTH', 'FPT TELECOM'][idx];
+                addRoute('isp_ftth', 0xffd600, [
+                    new THREE.Vector3(ispPos.x + 0.20, ispPos.y, ispPos.z),
+                    new THREE.Vector3(RACK1_X - 0.286, ispPos.y, 0.38),
+                    new THREE.Vector3(RACK1_X - 0.286, pModemIn.y, 0.38),
+                    new THREE.Vector3(pModemIn.x, pModemIn.y, pModemIn.z + 0.014),
+                    pModemIn.clone()
+                ], 0.0026, {
+                    title: `QUANG SINGLEMODE FTTH OS2 — ${ispName} (#ffd600)`,
+                    subtitle: `Từ Trạm POP ${ispName} → Modem Bridge Mode (${42 - idx}U)`,
+                    category: '1. CÁP QUANG FTTH NHÀ MẠNG',
+                    role: `Dẫn tín hiệu quang FTTH từ nhà phân phối ${ispName} vào cổng quang Modem chạy Bridge Mode.`,
+                    uplink: `Trạm POP / Hộp ODF ${ispName}`,
+                    downlink: `Modem / ONT ISP #${idx + 1} (${42 - idx}U)`,
+                    specs: 'Singlemode OS2 Vàng • Đầu SC/APC - LC/UPC'
+                }, true, 0.0032, idx * 0.33);
+            });
+
+            // 2. wan_ha (#00c853 xanh lá WAN + #2563eb xanh dương Trunk + #f97316 cam HA Sync)
+            [A.r1_isp1, A.r1_isp2, A.r1_isp3].forEach((modem, idx) => {
+                const pLan = modem.rj45[idx];
+                const pWan = A.r1_mikrotik.rj45[idx];
+                const ispName = ['Viettel', 'VNPT', 'FPT'][idx];
+                attachRj45Plug(pLan, 0x00c853);
+                attachRj45Plug(pWan, 0x00c853);
+                addRoute('wan_ha', 0x00c853, [
+                    pLan.clone(),
+                    new THREE.Vector3(pLan.x, A.r1_amp_wan.y, A.r1_amp_wan.zSlot + 0.008),
+                    new THREE.Vector3(RACK1_X - 0.286, A.r1_amp_wan.y, 0.40),
+                    new THREE.Vector3(RACK1_X - 0.286, pWan.y, 0.40),
+                    pWan.clone()
+                ], 0.0027, {
+                    title: `CÁP WAN CAT6A #${idx + 1} (${ispName}) → AMP 39U → MIKROTIK WAN${idx + 1}`,
+                    subtitle: 'Bridge Mode • Gộp 3 đường Internet trên MikroTik CCR2004 (38U)',
+                    category: '2. CÂN BẰNG TẢI 3-WAN & FIREWALL HA',
+                    role: `Đưa đường Internet ${ispName} qua thanh quản lý cáp ngang AMP 39U vào cổng WAN${idx + 1} của MikroTik CCR2004.`,
+                    uplink: `Modem ${ispName} (${42 - idx}U)`,
+                    downlink: `MikroTik CCR2004 eth${idx + 1}-WAN${idx + 1} (38U)`,
+                    specs: 'Cat6A Xanh lá • Qua AMP 39U'
+                }, true, 0.0035, idx * 0.33);
+            });
+
+            // 2x Uplink Cat6A xanh dương từ MikroTik (38U) → AMP 37U → 2x Firewall HA (36U/35U)
+            [A.r1_fw1, A.r1_fw2].forEach((fw, fIdx) => {
+                const pMkOut = A.r1_mikrotik.rj45[6 + fIdx];
+                const pFwIn = fw.rj45[0];
+                attachRj45Plug(pMkOut, 0x2563eb);
+                attachRj45Plug(pFwIn, 0x2563eb);
+                addRoute('wan_ha', 0x2563eb, [
+                    pMkOut.clone(),
+                    new THREE.Vector3(pMkOut.x, A.r1_amp_fw.y, A.r1_amp_fw.zSlot + 0.008),
+                    new THREE.Vector3(RACK1_X - 0.286, A.r1_amp_fw.y, 0.40),
+                    new THREE.Vector3(RACK1_X - 0.286, pFwIn.y, 0.40),
+                    pFwIn.clone()
+                ], 0.0027, {
+                    title: `UPLINK TRUNK #${fIdx + 1} (#2563eb): MIKROTIK → AMP 37U → FORTIGATE HA #${fIdx + 1}`,
+                    subtitle: 'Đẩy lưu lượng 3-WAN đã cân bằng tải xuống cụm Firewall HA',
+                    category: '2. CÂN BẰNG TẢI 3-WAN & FIREWALL HA',
+                    role: 'Truyền dữ liệu từ Router MikroTik qua thanh AMP 37U xuống cụm Firewall FortiGate HA.',
+                    uplink: 'MikroTik CCR2004 (38U)',
+                    downlink: `FortiGate HA #${fIdx + 1} (${36 - fIdx}U)`,
+                    specs: 'Cat6A Xanh dương • Qua AMP 37U'
+                }, true, 0.0034, fIdx * 0.5);
+            });
+
+            // 2x Dây đồng bộ HA Heartbeat màu cam (#f97316) uốn chữ C ngắn giữa FW #1 (36U) & FW #2 (35U)
+            [2, 3].forEach((portIdx, hIdx) => {
+                const pHa1 = A.r1_fw1.rj45[portIdx];
+                const pHa2 = A.r1_fw2.rj45[portIdx];
+                attachRj45Plug(pHa1, 0xf97316);
+                attachRj45Plug(pHa2, 0xf97316);
+                addRoute('wan_ha', 0xf97316, [
+                    pHa1.clone(),
+                    new THREE.Vector3(pHa1.x, (pHa1.y + pHa2.y) * 0.5, pHa1.z + 0.022),
+                    pHa2.clone()
+                ], 0.0025, {
+                    title: `DÂY ĐỒNG BỘ HA HEARTBEAT #${hIdx + 1} (#f97316): FORTIGATE #1 ↔ #2`,
+                    subtitle: 'Đồng bộ phiên thời gian thực • Chuyển mạch dự phòng <1s',
+                    category: '2. CÂN BẰNG TẢI 3-WAN & FIREWALL HA',
+                    role: 'Kết nối trực tiếp 2 Firewall HA để đồng bộ cấu hình & trạng thái phiên, đảm bảo failover dưới 1 giây.',
+                    uplink: 'FortiGate HA #1 Primary (36U)',
+                    downlink: 'FortiGate HA #2 Secondary (35U)',
+                    specs: 'HA Heartbeat Cam • Failover <1s'
+                }, true, 0.005, hIdx * 0.5);
+            });
+
+            // 3. om3_10g (#00e5ff Aqua): Firewall HA → AMP 34U → Core Switch (33U) → 2x Dell, Tủ #2 & Ring ERPS Xưởng
+            [0, 1].forEach(i => {
+                const pFwSfp = A.r1_fw1.sfp[i];
+                const pCoreIn = A.r1_core.sfp[i];
+                addRoute('om3_10g', 0x00e5ff, [
+                    pFwSfp.clone(),
+                    new THREE.Vector3(pFwSfp.x, A.r1_amp_core.y, A.r1_amp_core.zSlot + 0.008),
+                    new THREE.Vector3(RACK1_X + 0.286, A.r1_amp_core.y, 0.40),
+                    new THREE.Vector3(RACK1_X + 0.286, pCoreIn.y, 0.40),
+                    pCoreIn.clone()
+                ], 0.0028, {
+                    title: `QUANG OM3 10G AQUA #${i + 1} (#00e5ff): FIREWALL HA → CORE SWITCH (33U)`,
+                    subtitle: 'Trục 20Gbps LACP qua thanh AMP 34U và máng cáp dọc',
+                    category: '3. TRỤC QUANG OM3 10G & VÒNG RING ERPS',
+                    role: 'Kết nối quang OM3 10G tốc độ cao từ Firewall HA xuống Core Switch L3.',
+                    uplink: 'FortiGate HA #1 (36U)',
+                    downlink: 'Core Switch L3 10G (33U)',
+                    specs: 'OM3 10G SFP+ Aqua • Qua AMP 34U'
+                }, true, 0.0038, i * 0.5);
+            });
+
+            // Core Switch → 2x Server Dell R750 (20U & 17U) — đi vòng máng dọc phải ra mặt sau Bonding 20Gbps LACP
+            [A.r1_srv1, A.r1_srv2].forEach((srv, sIdx) => {
+                const pCoreSrv = A.r1_core.sfp[4 + sIdx];
+                const pRear = srv.rearData[0];
+                addRoute('om3_10g', 0x00e5ff, [
+                    pCoreSrv.clone(),
+                    new THREE.Vector3(RACK1_X + 0.286, pCoreSrv.y, 0.40),
+                    new THREE.Vector3(RACK1_X + 0.286, pRear.y, 0.40),
+                    new THREE.Vector3(RACK1_X + 0.286, pRear.y, pRear.z - 0.05),
+                    pRear.clone()
+                ], 0.0028, {
+                    title: `QUANG OM3 10G BONDING → SERVER DELL #${sIdx + 1}`,
+                    subtitle: sIdx === 0 ? 'ERP / AD / File Server (20Gbps LACP)' : 'MES Dây chuyền SMT & Cảnh báo Kho MSD',
+                    category: '3. TRỤC QUANG OM3 10G & VÒNG RING ERPS',
+                    role: 'Đi gọn theo máng cáp dọc bên phải ra mặt sau cắm Bonding 20Gbps LACP cho Server Dell PowerEdge R750.',
+                    uplink: 'Core Switch L3 (33U)',
+                    downlink: `Server Dell R750 #${sIdx + 1}`,
+                    specs: '2x OM3 10G SFP+ LACP Aqua'
+                }, true, 0.0036, sIdx * 0.45);
+            });
+
+            // Core Switch → Tủ Camera #2 (2 sợi OM3 10G LACP qua thang cáp treo trên cao)
+            [0, 1].forEach(i => {
+                const p1 = A.r1_core.sfp[8 + i];
+                const p2 = A.r2_agg.sfp[i];
+                addRoute('om3_10g', 0x00e5ff, [
+                    p1.clone(),
+                    new THREE.Vector3(RACK1_X + 0.286, p1.y, 0.40),
+                    new THREE.Vector3(RACK1_X + 0.286, trayY + 0.015, 0.12 + i * 0.03),
+                    new THREE.Vector3(RACK2_X - 0.286, trayY + 0.015, 0.12 + i * 0.03),
+                    new THREE.Vector3(RACK2_X - 0.286, p2.y, 0.40),
+                    p2.clone()
+                ], 0.0029, {
+                    title: `TRUNK QUANG OM3 10G LACP #${i + 1}: TỦ #1 → TỦ CAMERA #2`,
+                    subtitle: '20Gbps LACP qua thang cáp treo trên cao',
+                    category: '3. TRỤC QUANG OM3 10G & VÒNG RING ERPS',
+                    role: 'Nối Core Switch Tủ #1 với Switch Aggregation CCTV Tủ #2 để truyền tải 200 Camera IP.',
+                    uplink: 'Core Switch L3 (Tủ #1 - 33U)',
+                    downlink: 'Switch Agg CCTV (Tủ #2 - 40U)',
+                    specs: '2x OM3 10G SFP+ LACP Aqua'
+                }, true, 0.0036, i * 0.45);
+            });
+
+            // Vòng Ring quang bọc thép Armored OM3 ERPS (<50ms) — 2 đường vật lý độc lập sang Tủ IDF IP65 Xưởng
+            [0, 1].forEach(ringIdx => {
+                const pCoreRing = A.r1_core.sfp[12 + ringIdx];
+                const zLane = ringIdx === 0 ? -0.22 : -0.05;
+                addRoute('om3_10g', 0x00e5ff, [
+                    pCoreRing.clone(),
+                    new THREE.Vector3(RACK1_X + 0.286, pCoreRing.y, 0.40),
+                    new THREE.Vector3(RACK1_X + 0.286, trayY + 0.02, zLane),
+                    new THREE.Vector3(idfPos.x - 0.12, trayY + 0.02, zLane),
+                    new THREE.Vector3(idfPos.x - 0.12, idfPos.y + 0.28, idfPos.z + (ringIdx === 0 ? -0.08 : 0.08))
+                ], 0.0031, {
+                    title: `VÒNG RING QUANG ARMORED OM3 ERPS — TUYẾN #${ringIdx + 1}`,
+                    subtitle: '2 đường vật lý tách biệt • Tự phục hồi vòng Ring <50ms',
+                    category: '3. TRỤC QUANG OM3 10G & VÒNG RING ERPS',
+                    role: 'Kéo theo 2 đường vật lý độc lập trên thang cáp sang Tủ IDF IP65 nhà xưởng, tự phục hồi dưới 50ms.',
+                    uplink: 'Core Switch L3 (33U)',
+                    downlink: 'Tủ IDF Công nghiệp IP65 Nhà xưởng',
+                    specs: 'Armored OM3 10G Aqua • ERPS <50ms'
+                }, true, 0.0032, ringIdx * 0.5);
+            });
+
+            // 4. lan_wifi: 100 RJ45 PC Văn phòng (#3b82f6 xanh dương) & 15 RJ45 WiFi 6 AP (#e2e8f0 trắng xám)
+            for (let p = 0; p < 48; p++) {
+                addAmpPatchCord('lan_wifi', A.r1_sw1.rj45[p], A.r1_pp1.rj45[p], A.r1_amp1, 0x3b82f6, 0x3b82f6);
+                addAmpPatchCord('lan_wifi', A.r1_sw2.rj45[p], A.r1_pp2.rj45[p], A.r1_amp2, 0x3b82f6, 0x3b82f6);
+            }
+            for (let p = 0; p < 4; p++) {
+                addAmpPatchCord('lan_wifi', A.r1_sw3.rj45[16 + p], A.r1_pp3.rj45[16 + p], A.r1_amp3, 0x3b82f6, 0x3b82f6);
+            }
+            for (let w = 0; w < 15; w++) {
+                addAmpPatchCord('lan_wifi', A.r1_sw3.rj45[w], A.r1_pp3.rj45[w], A.r1_amp3, 0xe2e8f0, 0xe2e8f0);
+            }
+
+            [A.r1_pp1, A.r1_pp2].forEach((pp, pIdx) => {
+                addRoute('lan_wifi', 0x3b82f6, [
+                    new THREE.Vector3(RACK1_X - 0.264, pp.rj45[0].y, 0.28),
+                    new THREE.Vector3(RACK1_X - 0.264, trayY - 0.02, -0.08 + pIdx * 0.14),
+                    new THREE.Vector3(officePcPos.x, trayY - 0.02, -0.3 + pIdx * 1.45),
+                    new THREE.Vector3(officePcPos.x, officePcPos.y + 0.05, -0.3 + pIdx * 1.45)
+                ], 0.0031, {
+                    title: `BÓ CÁP TRỤC CAT6 (#3b82f6) → 100 PC VĂN PHÒNG (NHÁNH #${pIdx + 1})`,
+                    subtitle: pIdx === 0 ? '48 ổ mạng cho PC 001–048' : '48 ổ mạng cho PC 049–096',
+                    category: '4. MẠNG 100 PC & 15 WIFI 6 AP',
+                    role: 'Cấp kết nối Gigabit cho cụm 100 máy tính PC khối văn phòng (VLAN 30).',
+                    uplink: `Patch Panel #${pIdx + 1}`,
+                    downlink: 'Cụm 100 PC Văn phòng (VLAN 30)',
+                    specs: 'Cat6 Xanh dương'
+                }, true, 0.003, pIdx * 0.5);
+            });
+
+            [officeApPos, factoryApPos].forEach((apPos, aIdx) => {
+                addRoute('lan_wifi', 0xe2e8f0, [
+                    new THREE.Vector3(RACK1_X + 0.264, A.r1_pp3.rj45[0].y, 0.28),
+                    new THREE.Vector3(RACK1_X + 0.264, trayY - 0.02, 0.05),
+                    new THREE.Vector3(apPos.x, trayY - 0.02, apPos.z),
+                    apPos.clone()
+                ], 0.0028, {
+                    title: aIdx === 0 ? 'CÁP POE+ WIFI 6 (#e2e8f0) → VĂN PHÒNG' : 'CÁP POE+ WIFI 6 (#e2e8f0) → NHÀ XƯỞNG',
+                    subtitle: '15 bộ phát WiFi 6 • Fast Roaming 802.11k/v/r (<50ms) cho 100 Laptop/Phone',
+                    category: '4. MẠNG 100 PC & 15 WIFI 6 AP',
+                    role: 'Cấp nguồn PoE+ và dữ liệu cho 15 bộ phát WiFi 6 phục vụ 100 Laptop, Điện thoại và PDA.',
+                    uplink: 'Patch Panel WiFi 6 & User #3 (23U)',
+                    downlink: '15 WiFi 6 AP (VLAN 40 / VLAN 50)',
+                    specs: 'Cat6A PoE+ Trắng xám'
+                }, true, 0.0035, aIdx * 0.4);
+            });
+
+            // 5. poe_cam (#facc15 vàng): 200 RJ45 Camera IP qua 5 thanh AMP 1U + 2 NVR 128 kênh
+            A.r2_camPairs.forEach((pair, idx) => {
+                const pAgg = A.r2_agg.sfp[2 + idx];
+                const pSw = pair.sw.sfp[0];
+                addRoute('poe_cam', 0xfacc15, [
+                    pAgg.clone(),
+                    new THREE.Vector3(RACK2_X + 0.286, pAgg.y, 0.40),
+                    new THREE.Vector3(RACK2_X + 0.286, pSw.y, 0.40),
+                    pSw.clone()
+                ], 0.0025, {
+                    title: `UPLINK QUANG 10G: SWITCH AGG → SWITCH CAM #${idx + 1} (${pair.label})`,
+                    subtitle: '10Gbps gom lưu lượng cụm Camera IP',
+                    category: '5. HỆ THỐNG 200 CAMERA IP & 2 NVR',
+                    role: `Kết nối Switch PoE+ Camera #${idx + 1} lên Switch Aggregation CCTV (40U).`,
+                    uplink: 'Switch Agg CCTV (40U)',
+                    downlink: `Switch Cam #${idx + 1}`,
+                    specs: 'OM3 10G SFP+'
+                }, true, 0.004, idx * 0.2);
+
+                for (let p = 0; p < pair.count; p++) {
+                    addAmpPatchCord('poe_cam', pair.sw.rj45[p], pair.pp.rj45[p], pair.amp, 0xfacc15, 0xfacc15);
+                }
+
+                const toFactory = idx >= 2;
+                const dest = toFactory
+                    ? new THREE.Vector3(5.8 + (idx - 3) * 0.6, 2.65, -0.6 + (idx % 2) * 1.1)
+                    : new THREE.Vector3(-5.4 - idx * 0.6, 2.65, -0.8 + idx * 0.9);
+                addRoute('poe_cam', 0xfacc15, [
+                    new THREE.Vector3(RACK2_X + 0.264, pair.pp.rj45[0].y, 0.28),
+                    new THREE.Vector3(RACK2_X + 0.264, trayY - 0.02, toFactory ? -0.1 : 0.08),
+                    new THREE.Vector3(dest.x, trayY - 0.02, dest.z),
+                    dest
+                ], 0.0031, {
+                    title: `BÓ CÁP POE+ CAMERA (#facc15) ${pair.label} (${pair.count} CAM)`,
+                    subtitle: toFactory ? 'Ra cụm Camera IP67 Nhà xưởng' : 'Ra cụm Camera Dome Văn phòng',
+                    category: '5. HỆ THỐNG 200 CAMERA IP & 2 NVR',
+                    role: `Cấp đồng thời dữ liệu & nguồn PoE+ cho ${pair.count} Camera IP (VLAN 20).`,
+                    uplink: `Patch Panel Camera #${idx + 1}`,
+                    downlink: toFactory ? 'Camera IP67 Nhà xưởng' : 'Camera Dome Văn phòng',
+                    specs: `${pair.count}x Cat6 PoE+ Vàng`
+                }, true, 0.0028, idx * 0.2);
+            });
+
+            [A.r2_nvr1, A.r2_nvr2].forEach((nvr, nIdx) => {
+                const pAgg = A.r2_agg.sfp[8 + nIdx];
+                const pNvr = nvr.sfp[0];
+                addRoute('poe_cam', 0xfacc15, [
+                    pAgg.clone(),
+                    new THREE.Vector3(RACK2_X - 0.286, pAgg.y, 0.40),
+                    new THREE.Vector3(RACK2_X - 0.286, pNvr.y, 0.40),
+                    pNvr.clone()
+                ], 0.0028, {
+                    title: `QUANG 10G: SWITCH AGG → NVR ENTERPRISE #${nIdx + 1} (128 KÊNH)`,
+                    subtitle: `Lưu trữ ${nIdx === 0 ? 'Cam 001–100' : 'Cam 101–200'} • RAID 6`,
+                    category: '5. HỆ THỐNG 200 CAMERA IP & 2 NVR',
+                    role: 'Ghi hình 24/7 toàn bộ 200 Camera 4K vào mảng ổ cứng RAID 6.',
+                    uplink: 'Switch Agg CCTV (40U)',
+                    downlink: `NVR Enterprise #${nIdx + 1}`,
+                    specs: 'OM3 10G SFP+'
+                }, true, 0.004, nIdx * 0.4);
+            });
+
+            // 6. smt_lszh (#a855f7 tím): Cáp chống cháy không khói độc LSZH Cat6A S/FTP cho SMT, AOI/SPI, Reflow, ESD & Kho MSD
+            [
+                { target: smtLinePos, title: 'CÁP LSZH CAT6A S/FTP (#a855f7) → DÂY CHUYỀN SMT, REFLOW & AOI/SPI', sub: 'VLAN 60 cô lập Internet • Chống cháy không khói độc & chống nhiễu lò hàn' },
+                { target: esdGatePos, title: 'CÁP LSZH CAT6A S/FTP (#a855f7) → CỔNG ĐO TĨNH ĐIỆN ESD TURNSTILE', sub: 'VLAN 60 • Kiểm soát tĩnh điện công nhân phòng sạch' },
+                { target: msdSensorPos, title: 'CÁP LSZH CAT6A S/FTP (#a855f7) → CẢM BIẾN KHO MSD (30–60% RH)', sub: '45% RH / 24.5°C • Cảnh báo độ ẩm & tĩnh điện tự động về Server MES' }
+            ].forEach((item, idx) => {
+                addRoute('smt_lszh', 0xa855f7, [
+                    new THREE.Vector3(idfPos.x + 0.24, idfPos.y + 0.2 - idx * 0.1, idfPos.z),
+                    new THREE.Vector3(idfPos.x + 0.45, trayY - 0.03, -0.15 + idx * 0.15),
+                    new THREE.Vector3(item.target.x, trayY - 0.03, item.target.z),
+                    new THREE.Vector3(item.target.x, item.target.y + 0.25, item.target.z)
+                ], 0.0029, {
+                    title: item.title,
+                    subtitle: item.sub,
+                    category: '6. CÁP PHÒNG SẠCH LSZH CAT6A S/FTP (VLAN 60)',
+                    role: 'Vỏ LSZH chống cháy không sinh khói độc halogen, bọc bạc S/FTP chống nhiễu lò hàn Reflow trên VLAN 60 cô lập.',
+                    uplink: 'Tủ IDF Công nghiệp IP65 (VLAN 60)',
+                    downlink: item.title.split('→ ')[1],
+                    specs: 'LSZH Cat6A S/FTP Tím'
+                }, true, 0.003, idx * 0.33);
+            });
+
+            // 7. console_oob (#38bdf8 xanh da trời nhạt): Cáp Console Rollover & Mạng quản trị SSH OOB
+            const pAdminDesk = new THREE.Vector3(adminDeskPos.x + 0.15, adminDeskPos.y + 0.04, adminDeskPos.z - 0.1);
+            const pConsolePort = A.r1_console.rj45[0];
+            const pOobPort = A.r1_oob_sw.rj45[0];
+            attachRj45Plug(pConsolePort, 0x38bdf8);
+            attachRj45Plug(pOobPort, 0x38bdf8);
+
+            addRoute('console_oob', 0x38bdf8, [
+                pAdminDesk.clone(),
+                new THREE.Vector3(adminDeskPos.x + 0.15, 0.05, adminDeskPos.z - 0.1),
+                new THREE.Vector3(RACK1_X - 0.286, 0.05, 0.40),
+                new THREE.Vector3(RACK1_X - 0.286, pConsolePort.y, 0.40),
+                pConsolePort.clone()
+            ], 0.0027, {
+                title: 'CÁP CONSOLE ROLLOVER (#38bdf8): MÁY KỸ SƯ → CONSOLE SERVER (15U)',
+                subtitle: 'Cấu hình trực tiếp CLI (9600 8-N-1) tới mọi thiết bị',
+                category: '7. QUẢN TRỊ CONSOLE & SSH OOB',
+                role: 'Kết nối Máy tính Kỹ sư Mạng (10.10.10.100) với Console Server 16-Port (15U).',
+                uplink: 'Máy Tính Kỹ Sư Mạng (10.10.10.100)',
+                downlink: 'Console Server 16-Port (Tủ #1 - 15U)',
+                specs: 'Cisco/TIA-561 Rollover Cable'
+            }, true, 0.0038, 0.2);
+
+            addRoute('console_oob', 0x38bdf8, [
+                new THREE.Vector3(pAdminDesk.x + 0.04, pAdminDesk.y, pAdminDesk.z),
+                new THREE.Vector3(adminDeskPos.x + 0.19, 0.06, adminDeskPos.z - 0.1),
+                new THREE.Vector3(RACK1_X - 0.286, 0.06, 0.41),
+                new THREE.Vector3(RACK1_X - 0.286, pOobPort.y, 0.41),
+                pOobPort.clone()
+            ], 0.0025, {
+                title: 'CÁP MẠNG QUẢN TRỊ SSH OOB (#38bdf8): MÁY KỸ SƯ → OOB SWITCH (14U)',
+                subtitle: 'Truy cập SSHv2 / HTTPS / Dell iDRAC9 trên VLAN 10 cô lập',
+                category: '7. QUẢN TRỊ CONSOLE & SSH OOB',
+                role: 'Cung cấp đường truyền quản trị SSH và Dell iDRAC9 cô lập trên VLAN 10.',
+                uplink: 'Máy Tính Kỹ Sư Mạng (10.10.10.100)',
+                downlink: 'Switch OOB Management 24P (Tủ #1 - 14U)',
+                specs: 'Cat6A Xanh da trời nhạt • VLAN 10'
+            }, true, 0.0036, 0.6);
+
+            [A.r1_mikrotik, A.r1_fw1, A.r1_fw2, A.r1_core, A.r1_sw1, A.r1_sw2].forEach((dev, dIdx) => {
+                if (dev.console) {
+                    const pSrc = A.r1_console.rj45[2 + dIdx];
+                    attachRj45Plug(pSrc, 0x38bdf8);
+                    attachRj45Plug(dev.console, 0x38bdf8);
+                    addRoute('console_oob', 0x38bdf8, [
+                        pSrc.clone(),
+                        new THREE.Vector3(RACK1_X - 0.286, pSrc.y, 0.40),
+                        new THREE.Vector3(RACK1_X - 0.286, dev.console.y, 0.40),
+                        dev.console.clone()
+                    ], 0.0020, {
+                        title: `DÂY CONSOLE ROLLOVER #${dIdx + 1} (#38bdf8): CONSOLE SERVER → THIẾT BỊ`,
+                        subtitle: 'Cổng Console phần cứng quản trị khẩn cấp',
+                        category: '7. QUẢN TRỊ CONSOLE & SSH OOB',
+                        role: 'Đấu sẵn dây Console từ Console Server 15U vào cổng Console thiết bị.',
+                        uplink: 'Console Server 16-Port (15U)',
+                        downlink: 'Cổng Console thiết bị mạng',
+                        specs: 'Rollover Cable'
+                    }, false);
+                }
+            });
+
+            // 8. power_ab: Mặt sau Nguồn Kép A (#1e293b Đen UPS #1) & B (#ef4444 Đỏ UPS #2)
+            function buildRearPower(rackX, ups, pduA, pduB, devices) {
+                const zRear = -RACK_D / 2 + 0.08;
+                const xA = rackX - 0.20;
+                const xB = rackX + 0.20;
+
+                addRoute('power_ab', 0x1e293b, [
+                    new THREE.Vector3(xA, ups.psuA.y, zRear),
+                    new THREE.Vector3(xA, pduA.psuA.y, zRear),
+                    pduA.psuA.clone()
+                ], 0.0035, {
+                    title: 'NGUỒN TỔNG NHÁNH A (#1e293b ĐEN): UPS #1 → PDU #1',
+                    subtitle: 'Nguồn điện dự phòng nhánh A mặt sau tủ',
+                    category: '8. NGUỒN DỰ PHÒNG KÉP MẶT SAU A/B',
+                    role: 'Cấp nguồn nhánh A từ UPS #1 tới PDU #1.',
+                    uplink: 'UPS #1 (01U–04U)',
+                    downlink: 'PDU #1 (Nhánh A)',
+                    specs: 'Cáp nguồn Đen • Nhánh A'
+                }, true, 0.003, 0.1);
+
+                addRoute('power_ab', 0xef4444, [
+                    new THREE.Vector3(xB, ups.psuB.y, zRear),
+                    new THREE.Vector3(xB, pduB.psuB.y, zRear),
+                    pduB.psuB.clone()
+                ], 0.0035, {
+                    title: 'NGUỒN TỔNG NHÁNH B (#ef4444 ĐỎ): UPS #2 → PDU #2',
+                    subtitle: 'Nguồn điện dự phòng nhánh B mặt sau tủ',
+                    category: '8. NGUỒN DỰ PHÒNG KÉP MẶT SAU A/B',
+                    role: 'Cấp nguồn nhánh B từ UPS #2 tới PDU #2.',
+                    uplink: 'UPS #2 (01U–04U)',
+                    downlink: 'PDU #2 (Nhánh B)',
+                    specs: 'Cáp nguồn Đỏ • Nhánh B'
+                }, true, 0.003, 0.6);
+
+                devices.forEach(dev => {
+                    addRoute('power_ab', 0x1e293b, [
+                        new THREE.Vector3(xA, pduA.psuA.y, zRear),
+                        new THREE.Vector3(xA, dev.psuA.y, zRear),
+                        dev.psuA.clone()
+                    ], 0.0024, {
+                        title: 'DÂY NGUỒN NHÁNH A (#1e293b ĐEN): PDU #1 → PSU-A',
+                        subtitle: 'Cấp nguồn nhánh A cho thiết bị',
+                        category: '8. NGUỒN DỰ PHÒNG KÉP MẶT SAU A/B',
+                        role: 'Cấp nguồn dự phòng nhánh A vào bộ nguồn PSU-A.',
+                        uplink: 'PDU #1 (Nhánh A)',
+                        downlink: 'PSU-A thiết bị',
+                        specs: 'Nguồn A (Đen)'
+                    }, false);
+
+                    addRoute('power_ab', 0xef4444, [
+                        new THREE.Vector3(xB, pduB.psuB.y, zRear),
+                        new THREE.Vector3(xB, dev.psuB.y, zRear),
+                        dev.psuB.clone()
+                    ], 0.0024, {
+                        title: 'DÂY NGUỒN NHÁNH B (#ef4444 ĐỎ): PDU #2 → PSU-B',
+                        subtitle: 'Cấp nguồn nhánh B cho thiết bị',
+                        category: '8. NGUỒN DỰ PHÒNG KÉP MẶT SAU A/B',
+                        role: 'Cấp nguồn dự phòng nhánh B vào bộ nguồn PSU-B.',
+                        uplink: 'PDU #2 (Nhánh B)',
+                        downlink: 'PSU-B thiết bị',
+                        specs: 'Nguồn B (Đỏ)'
+                    }, false);
+                });
+            }
+
+            buildRearPower(RACK1_X, A.r1_ups, A.r1_pdu1, A.r1_pdu2, [A.r1_mikrotik, A.r1_fw1, A.r1_fw2, A.r1_core, A.r1_sw1, A.r1_sw2, A.r1_sw3, A.r1_srv1, A.r1_srv2, A.r1_console, A.r1_oob_sw]);
+            buildRearPower(RACK2_X, A.r2_ups, A.r2_pdu1, A.r2_pdu2, [A.r2_agg, ...A.r2_camPairs.map(p => p.sw), A.r2_nvr1, A.r2_nvr2]);
+
+            // =========================================================================
+            // 5. TƯƠNG TÁC UI, LỌC DÂY, GÓC NHÌN, TERMINAL CLI & XUẤT WORD
+            // =========================================================================
+            const leftPanel = document.getElementById('left-control-panel');
+            const toggleLeftBtn = document.getElementById('toggle-left-panel');
+            const toggleLeftText = document.getElementById('toggle-left-text');
+            let leftCollapsed = false;
+            toggleLeftBtn.addEventListener('click', () => {
+                leftCollapsed = !leftCollapsed;
+                leftPanel.classList.toggle('hidden', leftCollapsed);
+                toggleLeftText.textContent = leftCollapsed ? 'Mở Bảng ĐK' : 'Bảng ĐK';
+            });
+
+            let currentCableFilter = 'all';
+            function applyCableFilter(selectedCat) {
+                if (selectedCat === currentCableFilter && selectedCat !== 'all') {
+                    selectedCat = 'all';
+                }
+                currentCableFilter = selectedCat;
+                document.querySelectorAll('.cable-btn').forEach(b => {
+                    b.classList.toggle('active', b.dataset.cable === selectedCat);
+                });
+                Object.entries(cableGroups).forEach(([cat, items]) => {
+                    const isMatch = (selectedCat === 'all' || cat === selectedCat);
+                    items.forEach(obj => {
+                        if (obj.material) {
+                            obj.material.opacity = isMatch ? 0.96 : 0.08;
+                            if (obj.material.emissiveIntensity !== undefined) {
+                                obj.material.emissiveIntensity = isMatch ? (selectedCat === 'all' ? 0.25 : 0.68) : 0.02;
+                            }
+                        }
+                    });
+                });
+            }
+
+            document.querySelectorAll('.cable-btn').forEach(btn => {
+                btn.addEventListener('click', () => applyCableFilter(btn.dataset.cable));
+            });
+
+            let camGoalPos = null;
+            let camGoalTarget = null;
+            const viewPresets = {
+                overview:   { pos: [0.0, 3.6, 8.9], target: [0.0, 1.35, 0.0] },
+                isp3:       { pos: [-1.65, 2.15, 2.35], target: [-1.45, 1.95, 0.0] },
+                rack1:      { pos: [-0.78, 1.52, 1.38], target: [-0.78, 1.48, 0.38] },
+                rj45_rack1: { pos: [-0.78, 1.28, 0.92], target: [-0.78, 1.26, 0.39] },
+                rack2:      { pos: [0.88, 1.52, 1.38], target: [0.88, 1.48, 0.38] },
+                admin_desk: { pos: [-2.15, 1.35, 3.15], target: [-1.85, 0.95, 1.35] },
+                factory:    { pos: [5.5, 2.35, 4.4], target: [5.6, 1.15, 0.1] },
+                office:     { pos: [-5.6, 2.45, 4.4], target: [-5.6, 1.15, 0.1] },
+                rear:       { pos: [0.05, 1.75, -2.55], target: [0.05, 1.15, -0.35] }
+            };
+
+            function jumpToView(viewKey) {
+                document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewKey));
+                const p = viewPresets[viewKey];
+                if (p) {
+                    camGoalPos = new THREE.Vector3(...p.pos);
+                    camGoalTarget = new THREE.Vector3(...p.target);
+                }
+            }
+
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.addEventListener('click', () => jumpToView(btn.dataset.view));
+            });
+
+            let packetsEnabled = true;
+            document.getElementById('toggle-door').addEventListener('change', (e) => {
+                const open = e.target.checked;
+                glassDoors.forEach(d => { d.rotation.y = open ? -Math.PI * 0.56 : 0; });
+            });
+            document.getElementById('toggle-xray').addEventListener('change', (e) => {
+                const xray = e.target.checked;
+                rackFrameMeshes.forEach(m => { m.material.opacity = xray ? 0.16 : 0.94; });
+            });
+            document.getElementById('toggle-packets').addEventListener('change', (e) => {
+                packetsEnabled = e.target.checked;
+                animatedPackets.forEach(p => { p.mesh.visible = packetsEnabled; });
+            });
+            document.getElementById('toggle-labels').addEventListener('change', (e) => {
+                const show = e.target.checked;
+                allLabels.forEach(l => { l.visible = show; });
+            });
+
+            // Raycaster hover & click
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+            const tooltip = document.getElementById('hover-tooltip');
+            const tooltipTitle = document.getElementById('tooltip-title');
+            const tooltipSub = document.getElementById('tooltip-sub');
+            const inspPanel = document.getElementById('inspector-panel');
+
+            window.addEventListener('pointermove', (e) => {
+                if (e.target !== renderer.domElement) {
+                    tooltip.classList.add('hidden');
+                    return;
+                }
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(interactables, false);
+                if (hits.length > 0 && hits[0].object.userData.meta) {
+                    const m = hits[0].object.userData.meta;
+                    tooltipTitle.textContent = m.title;
+                    tooltipSub.textContent = m.subtitle || m.sub || '';
+                    tooltip.style.left = Math.min(e.clientX + 14, window.innerWidth - 340) + 'px';
+                    tooltip.style.top = Math.min(e.clientY + 14, window.innerHeight - 90) + 'px';
+                    tooltip.classList.remove('hidden');
+                    document.body.style.cursor = 'pointer';
+                } else {
+                    tooltip.classList.add('hidden');
+                    document.body.style.cursor = 'default';
+                }
+            });
+
+            window.addEventListener('click', (e) => {
+                if (e.target !== renderer.domElement) return;
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                const hits = raycaster.intersectObjects(interactables, false);
+                if (hits.length > 0 && hits[0].object.userData.meta) {
+                    const obj = hits[0].object;
+                    const m = obj.userData.meta;
+                    document.getElementById('insp-badge').textContent = m.badge || m.category || 'CHI TIẾT';
+                    document.getElementById('insp-title').textContent = m.title;
+                    document.getElementById('insp-sub').textContent = m.subtitle || m.sub || '';
+                    document.getElementById('insp-role').textContent = m.role || '';
+                    document.getElementById('insp-in').textContent = m.inConn || m.uplink || '';
+                    document.getElementById('insp-out').textContent = m.outConn || m.downlink || '';
+                    document.getElementById('insp-pwr').textContent = m.pwrConn || m.specs || '';
+                    inspPanel.classList.remove('hidden');
+                    if (obj.userData.isCable && obj.userData.category) {
+                        applyCableFilter(obj.userData.category);
+                    }
+                }
+            });
+
+            document.getElementById('close-inspector').addEventListener('click', () => inspPanel.classList.add('hidden'));
+
+            // Modals
+            const flowModal = document.getElementById('flow-modal');
+            const guideModal = document.getElementById('guide-modal');
+            const termModal = document.getElementById('terminal-modal');
+
+            document.getElementById('open-flow-btn').addEventListener('click', () => flowModal.classList.remove('hidden'));
+            document.getElementById('close-flow-btn').addEventListener('click', () => flowModal.classList.add('hidden'));
+            document.getElementById('open-guide-btn').addEventListener('click', () => guideModal.classList.remove('hidden'));
+            document.getElementById('close-guide-btn').addEventListener('click', () => guideModal.classList.add('hidden'));
+            document.getElementById('open-terminal-btn').addEventListener('click', () => termModal.classList.remove('hidden'));
+            document.getElementById('close-terminal-btn').addEventListener('click', () => termModal.classList.add('hidden'));
+
+            document.querySelectorAll('.flow-jump').forEach(card => {
+                card.addEventListener('click', () => {
+                    flowModal.classList.add('hidden');
+                    if (card.dataset.cable) applyCableFilter(card.dataset.cable);
+                    if (card.dataset.view) jumpToView(card.dataset.view);
+                });
+            });
+
+            // Terminal Console / SSH CLI giả lập đầy đủ lệnh
+            const termOutput = document.getElementById('term-output');
+            const termInput = document.getElementById('term-input');
+            const termSelect = document.getElementById('term-device-select');
+            const termPrompt = document.getElementById('term-prompt');
+
+            const promptMap = {
+                mikrotik: '[netadmin@MikroTik-CCR2004] >',
+                fortigate: 'FG200F-HA-PRIMARY #',
+                coresw: 'CORE-L3-10G#',
+                accesssw: 'SW-ACCESS-48P#',
+                dell: 'iDRAC9-R750>'
+            };
+
+            termSelect.addEventListener('change', () => {
+                termPrompt.textContent = promptMap[termSelect.value] || 'netadmin@mgmt:~$';
+                appendTerm(`--- Đã chuyển kết nối sang ${termSelect.options[termSelect.selectedIndex].text} ---`, 'text-sky-300');
+            });
+
+            function appendTerm(text, cls = 'text-emerald-400') {
+                const div = document.createElement('div');
+                div.className = cls;
+                div.textContent = text;
+                termOutput.appendChild(div);
+                termOutput.scrollTop = termOutput.scrollHeight;
+            }
+
+            function runTermCommand(cmd) {
+                const dev = termSelect.value;
+                appendTerm(`${promptMap[dev]} ${cmd}`, 'text-white font-bold');
+                const c = cmd.toLowerCase().trim();
+                if (c === 'help') {
+                    appendTerm('Các lệnh hỗ trợ: show vlan | show ha | show erps | show interface | clear', 'text-sky-300');
+                } else if (c === 'clear') {
+                    termOutput.innerHTML = '';
+                } else if (c.includes('vlan')) {
+                    appendTerm('VLAN 10  MGMT_SERVER       10.10.10.0/24   ACTIVE  (Console 15U + OOB Switch 14U)');
+                    appendTerm('VLAN 20  CCTV_200CAM       10.10.20.0/23   ACTIVE  (200 Cam Vàng + 2x NVR 128CH)');
+                    appendTerm('VLAN 30  OFFICE_PC         10.10.30.0/24   ACTIVE  (100 PC Xanh dương qua AMP 1U)');
+                    appendTerm('VLAN 40  WIFI_OFFICE       10.10.40.0/24   ACTIVE  (15 WiFi 6 AP • 100 Laptop/Phone)');
+                    appendTerm('VLAN 50  WIFI_FACTORY_PDA  10.10.50.0/24   ACTIVE  (802.11k/v/r Roaming <50ms)');
+                    appendTerm('VLAN 60  OT_SMT_CLEANROOM  10.10.60.0/24   ISOLATED (Chặn 100% Internet • Cáp LSZH S/FTP Tím)', 'text-purple-300');
+                } else if (c.includes('ha')) {
+                    appendTerm('HA Cluster Mode: Active-Passive (FortiGate #1 36U <-> FortiGate #2 35U)');
+                    appendTerm('HA Heartbeat Link: 2x Cat6A Orange (Up, 10Gbps) | Failover Time: 420ms (< 1s) [HEALTHY]', 'text-amber-300');
+                } else if (c.includes('erps')) {
+                    appendTerm('ERPS Ring ID 1 (ITU-T G.8032): Core Switch (33U) <-> IDF IP65 Factory Rack');
+                    appendTerm('Port 1 (Primary Armored OM3): FORWARDING | Port 2 (Backup Armored OM3): RPL_BLOCKED | Recovery: < 50ms', 'text-cyan-300');
+                } else if (c.includes('interface') || c.includes('int')) {
+                    appendTerm('eth1-WAN1 (Viettel FTTH Bridge): UP 1Gbps | eth2-WAN2 (VNPT FTTH Bridge): UP 1Gbps | eth3-WAN3 (FPT): UP 1Gbps');
+                    appendTerm('Po1-Dell-R750-1: UP 20Gbps (2x 10G OM3 LACP) | Po2-Dell-R750-2: UP 20Gbps (2x 10G OM3 LACP)');
+                    appendTerm('Po3-Rack2-CCTV: UP 20Gbps (2x 10G OM3 LACP) | Kho MSD Sensor: 45.0% RH / 24.5°C [OK]');
+                } else {
+                    appendTerm(`Lệnh '${cmd}' đã thực thi. Gõ 'help' để xem danh sách lệnh mẫu.`, 'text-slate-300');
+                }
+            }
+
+            document.getElementById('term-btn-ha').addEventListener('click', () => runTermCommand('show ha'));
+            document.getElementById('term-btn-vlan').addEventListener('click', () => runTermCommand('show vlan'));
+            document.getElementById('term-btn-erps').addEventListener('click', () => runTermCommand('show erps'));
+            document.getElementById('term-btn-if').addEventListener('click', () => runTermCommand('show interface'));
+            document.getElementById('term-send-btn').addEventListener('click', () => {
+                if (termInput.value.trim()) {
+                    runTermCommand(termInput.value.trim());
+                    termInput.value = '';
+                }
+            });
+            termInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && termInput.value.trim()) {
+                    runTermCommand(termInput.value.trim());
+                    termInput.value = '';
+                }
+            });
+
+            // Xuất file Word (.doc) đầy đủ
+            document.getElementById('export-word-btn').addEventListener('click', () => {
+                const docHtml = `
+                    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+                    <head><meta charset='utf-8'><title>Tài Liệu Kỹ Thuật Mạng Nhà Máy Linh Kiện Điện Tử</title>
+                    <style>
+                        body { font-family: 'Times New Roman', serif; font-size: 12pt; line-height: 1.5; color: #111; }
+                        h1 { color: #0f4c81; font-size: 17pt; text-align: center; text-transform: uppercase; }
+                        h2 { color: #0f4c81; font-size: 13.5pt; border-bottom: 1.5pt solid #0f4c81; padding-bottom: 3pt; margin-top: 14pt; }
+                        table { width: 100%; border-collapse: collapse; margin: 10pt 0; font-size: 10.5pt; }
+                        th, td { border: 1px solid #475569; padding: 6pt; text-align: left; }
+                        th { background-color: #e2e8f0; font-weight: bold; }
+                        .box { background: #f0fdf4; border: 1px solid #16a34a; padding: 10pt; margin: 10pt 0; }
+                    </style></head>
+                    <body>
+                        <h1>TÀI LIỆU KỸ THUẬT HỆ THỐNG MẠNG &amp; THI CÔNG ĐI DÂY CHUẨN DATA CENTER<br/>NHÀ MÁY SẢN XUẤT LINH KIỆN ĐIỆN TỬ (SMT / CLEANROOM)</h1>
+                        <p style="text-align:center;"><b>Quy mô:</b> 3 Nhà mạng Viettel, VNPT, FPT • 2 Tủ Rack 42U AMP 1U • 315 RJ45 • 200 Camera IP • 200 Thiết bị Văn phòng • Khu Cleanroom SMT/ESD/MSD</p>
+                        <div class="box">
+                            <b>4 TIÊU CHUẨN ĐẶC THÙ NHÀ MÁY LINH KIỆN ĐIỆN TỬ:</b><br/>
+                            1. Tách riêng <b>VLAN 60 (OT/MES Dây chuyền SMT &amp; Cổng đo tĩnh điện ESD Turnstile)</b>, chặn 100% Internet trực tiếp.<br/>
+                            2. Sử dụng <b>Cáp chống cháy không khói độc LSZH chuẩn Cat6A S/FTP</b> bọc bạc từng cặp dây chống nhiễu lò hàn Reflow.<br/>
+                            3. Dự phòng nóng <b>2x Firewall FortiGate HA Active-Passive (&lt;1s)</b> &amp; <b>Vòng Ring Quang Bọc Thép Armored OM3 ERPS (&lt;50ms)</b>.<br/>
+                            4. Tích hợp <b>Cảm biến IoT Giám sát Nhiệt độ, Độ ẩm &amp; Tĩnh điện Kho MSD (30–60% RH)</b> cảnh báo tự động về Server MES.
+                        </div>
+                        <h2>1. BẢNG PHÂN BỔ THIẾT BỊ &amp; BẢNG MÀU DÂY CÁP CHUẨN TIA/EIA-568</h2>
+                        <table>
+                            <tr><th>Tuyến Dây / Vị Trí</th><th>Màu Chuẩn Thực Tế</th><th>Quy Cách Đấu Nối &amp; Thi Công</th></tr>
+                            <tr><td>3 Nhà mạng Viettel, VNPT, FPT</td><td>Vàng chanh (#ffd600)</td><td>Quang Singlemode OS2 vào 3 Modem Bridge Mode (42U, 41U, 40U).</td></tr>
+                            <tr><td>WAN Cat6A &amp; Trunk HA</td><td>Xanh lá (#00c853) &amp; Xanh dương (#2563eb)</td><td>Qua thanh AMP 39U vào MikroTik CCR2004 (38U) → AMP 37U → 2x Firewall HA (36U/35U) nối HA Sync Cam (#f97316).</td></tr>
+                            <tr><td>Quang OM3 10G Multimode</td><td>Xanh ngọc Aqua (#00e5ff)</td><td>Core Switch (33U) → 2x Server Dell R750 (20G LACP), Tủ Camera #2 &amp; Vòng Ring ERPS ra Tủ IDF IP65 xưởng.</td></tr>
+                            <tr><td>100 PC &amp; 15 WiFi 6 AP</td><td>Xanh dương (#3b82f6) &amp; Trắng xám (#e2e8f0)</td><td>115 đầu RJ45 uốn gọn qua 3 thanh quản lý cáp ngang AMP 1U tại Tủ #1 (31U–23U).</td></tr>
+                            <tr><td>200 Camera IP &amp; 2x NVR</td><td>Vàng (#facc15)</td><td>200 đầu RJ45 uốn gọn qua 5 thanh quản lý cáp ngang AMP 1U tại Tủ #2 (39U–25U) &amp; 2x NVR 128CH.</td></tr>
+                            <tr><td>Phòng sạch SMT / ESD / MSD</td><td>Tím (#a855f7)</td><td>Cáp chống cháy LSZH Cat6A S/FTP trên VLAN 60 cô lập Internet.</td></tr>
+                            <tr><td>Console Rollover &amp; SSH OOB</td><td>Xanh da trời nhạt (#38bdf8)</td><td>Máy Kỹ sư (10.10.10.100) → Console Server (15U) &amp; OOB Switch (14U).</td></tr>
+                            <tr><td>Nguồn Kép Mặt Sau A/B</td><td>Đen (#1e293b) &amp; Đỏ (#ef4444)</td><td>Nguồn A (Đen) từ UPS #1 → PDU #1; Nguồn B (Đỏ) từ UPS #2 → PDU #2.</td></tr>
+                        </table>
+                    </body></html>
+                `;
+                const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'Tai_Lieu_Ky_Thuat_Mang_Nha_May_Dien_Tu_SMT.doc';
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+
+            // Resize & Render Loop
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            function animate() {
+                requestAnimationFrame(animate);
+                if (camGoalPos && camGoalTarget) {
+                    camera.position.lerp(camGoalPos, 0.08);
+                    controls.target.lerp(camGoalTarget, 0.08);
+                    if (camera.position.distanceTo(camGoalPos) < 0.02) {
+                        camGoalPos = null;
+                        camGoalTarget = null;
+                    }
+                }
+                if (packetsEnabled) {
+                    for (let i = 0; i < animatedPackets.length; i++) {
+                        const p = animatedPackets[i];
+                        if (!p.mesh.visible) continue;
+                        p.t = (p.t + p.speed) % 1;
+                        p.curve.getPointAt(p.t, p.mesh.position);
+                    }
+                }
+                controls.update();
+                renderer.render(scene, camera);
+            }
+            animate();
+        };
+    </script>
+</body>
+</html>
